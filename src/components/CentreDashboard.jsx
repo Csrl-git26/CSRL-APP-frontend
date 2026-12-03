@@ -537,7 +537,10 @@ export default function CentreDashboard({ adminViewCenterCode, adminTestKey, adm
     if (!data?.testColumns) return [];
     return data.testColumns.filter((col) => {
       const meta = parseTestColumn(col);
-      return meta.testName === selectedTestKey && !meta.isTotal;
+      // Only marks belong in the subject columns. Attempt/accuracy/correct
+      // metrics are not subjects and must not create duplicate Phy/Che/Mat headings.
+      return meta.testName === selectedTestKey && !meta.isTotal &&
+        ['Physics', 'Chemistry', 'Math', 'Mathematics', 'Botany', 'Zoology', 'Biology'].includes(meta.subject);
     });
   }, [data, selectedTestKey]);
 
