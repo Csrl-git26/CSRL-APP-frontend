@@ -1,3 +1,16 @@
+const uploadedTestOrder = new Map();
+export function compareUploadedTests(a, b) {
+  const baseline = ['NCT01', 'NCT02', 'NRT01', 'NAT01', 'NCT03', 'NRT02'];
+  const order = name => {
+    const key = String(name || '').trim().toUpperCase();
+    const index = baseline.indexOf(key === 'NA01' ? 'NAT01' : key);
+    return index >= 0 ? 2000 + index : uploadedTestOrder.get(key);
+  };
+  const x = order(a), y = order(b);
+  if (x !== undefined || y !== undefined) return (x ?? Number.MAX_SAFE_INTEGER) - (y ?? Number.MAX_SAFE_INTEGER) || String(a).localeCompare(String(b), undefined, { numeric: true });
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+}
+
 import { clearAdvancedFallback } from './advancedAttemptMetrics';
 import { withTestBranch, uploadExamScope, getExamScope } from './examScope';
 // ============================================================
@@ -222,7 +235,10 @@ async function apiFetch(path, opts = {}) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `API error (${res.status})`);
     }
-    return res.json();
+    const payload = await res.json();
+    for (const [name, order] of Object.entries(payload?.testOrder || {})) if (Number.isFinite(order)) uploadedTestOrder.set(name.toUpperCase(), order);
+    for (const row of payload?.chartData || []) if (Number.isFinite(row.testSequence)) uploadedTestOrder.set(String(row.name).toUpperCase(), row.testSequence);
+    return payload;
   })();
 
   if (isGet) {
@@ -564,6 +580,10 @@ export function sortTestRowsChronologically(rows) {
   };
 
   return rows.sort((a, b) => {
+    if (Number.isFinite(a.testSequence) || Number.isFinite(b.testSequence)) {
+      return (a.testSequence ?? Number.MAX_SAFE_INTEGER) - (b.testSequence ?? Number.MAX_SAFE_INTEGER) || compareUploadedTests(a.name, b.name);
+    }
+    if (/^(NCT|NRT|NAT|NA)\d/i.test(a.name) || /^(NCT|NRT|NAT|NA)\d/i.test(b.name)) return compareUploadedTests(a.name, b.name);
     const seqA = parseSequence(a.name);
     const seqB = parseSequence(b.name);
     const idxA = getLogicalIndex(seqA);
@@ -592,3 +612,4 @@ export async function fetchQualificationMetrics(testKey, stream) {
 export function fetchQualificationSummary(testKey, stream) {
   return apiFetch(`/api/analytics/qualification-summary?${new URLSearchParams({testKey, stream})}`);
 }
+

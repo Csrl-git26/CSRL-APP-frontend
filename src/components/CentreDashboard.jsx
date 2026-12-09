@@ -1,3 +1,4 @@
+import { compareUploadedTests } from '../services/dataService';
 import ResultWorkbook from './ResultWorkbook';
 import { QualificationSummaryPopup } from './InsightsDashboard';
 import { fetchQualificationSummary } from '../services/dataService';
@@ -353,7 +354,7 @@ export default function CentreDashboard({ adminViewCenterCode, adminTestKey, adm
         const currentStream = globalStream || 'JEE';
         const allRankingCols = (d.testColumns || [])
           .filter((c) => !String(c).includes('_'))
-          .sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true, sensitivity: 'base' }));
+          .sort((a, b) => compareUploadedTests(b, a));
         // Only select tests matching the current stream and branch.
         const streamRankingCols = allRankingCols.filter(k =>
           currentStream === 'NEET' ? NEET_PREFIX.test(k) : !NEET_PREFIX.test(k)
@@ -529,7 +530,7 @@ export default function CentreDashboard({ adminViewCenterCode, adminTestKey, adm
         const isNeetTest = NEET_TEST_PREFIX.test(c);
         return globalStream === 'NEET' ? isNeetTest : !isNeetTest;
       })
-      .sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true, sensitivity: 'base' }));
+      .sort((a, b) => compareUploadedTests(b, a));
     return cols;
   }, [data, globalStream]);
 
@@ -575,7 +576,7 @@ export default function CentreDashboard({ adminViewCenterCode, adminTestKey, adm
 
   const allTestOptions = useMemo(
     () => [...new Set((data?.testColumns || []).filter(c => !String(c).includes('_')))]
-      .sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true, sensitivity: 'base' })),
+      .sort((a, b) => compareUploadedTests(b, a)),
     [data]
   );
 
@@ -1480,4 +1481,5 @@ export default function CentreDashboard({ adminViewCenterCode, adminTestKey, adm
     </div>
   );
 }
+
 

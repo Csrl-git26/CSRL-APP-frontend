@@ -1,3 +1,4 @@
+import { compareUploadedTests } from '../services/dataService';
 import { BranchSelector, ProfileBranchSelector } from './ExamScopeSelectors';
 import { useState, useEffect, useMemo } from 'react';
 import { useOutletContext } from 'react-router-dom';
@@ -57,7 +58,7 @@ export default function StudentDashboard() {
   const rankingTestColumns = useMemo(
     () => (data?.testColumns || [])
       .filter((c) => !String(c).includes('_'))
-      .sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true, sensitivity: 'base' })),
+      .sort((a, b) => compareUploadedTests(b, a)),
     [data?.testColumns]
   );
   const [analysisTestKey, setAnalysisTestKey] = useState('');
@@ -757,3 +758,4 @@ return formatSub + (isMed ? ' (Med)' : '');
     </div>
   );
 }
+
