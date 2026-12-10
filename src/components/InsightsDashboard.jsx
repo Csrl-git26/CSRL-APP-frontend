@@ -58,7 +58,7 @@ function SectionTitle({ Icon, children, color = '#3b82f6' }) {
   );
 }
 
-function KpiCard({ icon: Icon, value, label, sub, bg, color, onClick, labelFontSize = 14, valueColor, subColor, progressBar }) {
+function KpiCard({ icon: Icon, value, label, sub, bg, color, onClick, labelFontSize = 14, valueColor, subColor, progressBar, summaryAction, signal }) {
   const [isHovered, setIsHovered] = useState(false);
   return (
     <div className="card" onClick={onClick} 
@@ -93,6 +93,13 @@ function KpiCard({ icon: Icon, value, label, sub, bg, color, onClick, labelFontS
         </div>
         {sub && <div style={{ fontSize:13, fontWeight:600, color: subColor || '#64748b', marginTop:1, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis', textShadow: '0px 1px 1px rgba(255,255,255,0.9), 0px 2px 5px rgba(37,99,235,0.4)' }}>{sub}</div>}
         {progressBar && !progressBar.hideDetails && <div style={{ fontSize:11, fontWeight:700, color: '#64748b', marginTop:4 }}><span style={{ color: progressBar.color || color }}>{progressBar.displayValue ?? progressBar.value}</span> / {progressBar.max} <span style={{ fontWeight: 600 }}>{progressBar.tooltipText}</span></div>}
+        {summaryAction && (
+          <button type="button" onClick={event => { event.stopPropagation(); summaryAction.onClick(); }}
+            style={{ display: 'flex', alignItems: 'center', gap: 7, alignSelf: 'flex-start', maxWidth: '100%', marginTop: 8, padding: '5px 0', border: 0, background: 'transparent', color: '#1a4fa0', fontSize: 11, fontWeight: 700, textAlign: 'left', lineHeight: 1.35, cursor: 'pointer' }}>
+            {signal && <span role="img" aria-label={signal.label} title={signal.label} style={{ width: 10, height: 10, flexShrink: 0, borderRadius: '50%', background: signal.color, boxShadow: `0 0 7px ${signal.color}`, border: '1px solid #fff' }} />}
+            <span>Download Centre Qualification Summary</span>
+          </button>
+        )}
       </div>
     </div>
   );
@@ -1011,6 +1018,11 @@ export default function InsightsDashboard({ testInsights, data, overview, topRan
           label={stream === 'NEET' ? "CSRL MBBS" : "CSRL QUALIFICATION"}
           labelFontSize={12}
           onClick={() => setShowQualificationSummary(true)}
+          summaryAction={{ onClick: () => setShowQualificationSummary(true) }}
+          signal={{
+            color: qualRate == null || !totalAppeared ? '#94a3b8' : qualRate >= (stream === 'NEET' ? 50 : branch === 'ADVANCED' ? 60 : 80) ? '#2563eb' : '#f97316',
+            label: qualRate == null || !totalAppeared ? 'No qualification data' : `${formatOneDecimal(qualRate)}% qualified — ${qualRate >= (stream === 'NEET' ? 50 : branch === 'ADVANCED' ? 60 : 80) ? 'at or above' : 'below'} ${stream === 'NEET' ? 50 : branch === 'ADVANCED' ? 60 : 80}% target`
+          }}
           progressBar={{ value: totalQualified, max: totalAppeared, color: '#3b82f6', tooltipText: stream === 'NEET' ? 'MBBS / Appeared' : 'Qualified / Appeared' }}
           bg="#f0f5ff" 
           color="#1a4fa0"
