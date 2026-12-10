@@ -1,3 +1,4 @@
+import AddTraineeFaculty from './AddTraineeFaculty';
 import { createPortal } from 'react-dom';
 import FacultyManagementCharts from './FacultyManagementCharts';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -199,6 +200,7 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
       {notice && <p role="status">{notice}</p>}{error && <p role="alert" style={{color:'#b91c1c'}}>{error} <button className="btn btn-ghost" onClick={load}>Retry loading</button></p>}
       {preview && <div><h3>Import preview — {preview.rows.length} results</h3><p>Confirming replaces matching year/email/test/subject results. Other tests remain unchanged. Blank future-test groups are skipped.</p>{preview.warnings.map((w,i)=><p key={i} style={{color:'#92400e'}}>{w}</p>)}<div style={{overflowX:'auto',maxHeight:300}}><table className="table"><thead><tr>{['Name','Email (required)','Test','Subject','Attempted','Correct','Marks','Status'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{preview.rows.map((r,i)=><tr key={i}><td>{r.name}</td><td><input aria-label={`Email for ${r.name}`} value={r.email} onChange={e=>{const email=e.target.value;setPreview(p=>({...p,rows:p.rows.map(x=>x.name===r.name?{...x,email}:x)}));}} /></td><td>{r.test}</td><td>{r.subject}</td><td>{show(r.attempted)}</td><td>{show(r.correct)}</td><td>{show(r.marks)}</td><td>{r.status}</td></tr>)}</tbody></table></div><button className="btn btn-primary" disabled={busy || preview.rows.some(r=>!r.email.includes('@'))} onClick={confirm}>{busy?'Saving…':'Confirm import'}</button> <button className="btn btn-ghost" disabled={busy} onClick={()=>setPreview(null)}>Cancel</button></div>}
     </section>
+    {isAdmin && uploadOnly && <AddTraineeFaculty request={request} academicYear={importYear} />}
     {isAdmin && uploadOnly && <section className="card">
       <h3>Delete trainee faculty test data</h3>
       <div style={{border:'1px solid #fecaca',background:'#fff7f7',borderRadius:12,padding:16,margin:'16px 0'}}>
@@ -275,3 +277,4 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
     </>)}
   </div>;
 }
+
