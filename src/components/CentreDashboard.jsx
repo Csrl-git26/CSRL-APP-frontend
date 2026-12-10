@@ -607,7 +607,7 @@ export default function CentreDashboard({ adminViewCenterCode, adminTestKey, adm
       ? streamTestOptions
       : (streamTestOptions.length > 0 ? streamTestOptions : allTestOptions);
     const valid = selectedLeaderboardTestKeys.filter(k => opts.includes(k));
-    if (valid.length > 0) return valid;
+    if (valid.length > 0) return [valid.sort((a, b) => compareUploadedTests(b, a))[0]];
     const fallback = opts.filter(o => o !== 'ALL_FMT')[0] || opts[0];
     return fallback ? [fallback] : [];
   }, [selectedLeaderboardTestKeys, streamTestOptions, allTestOptions, globalStream]);

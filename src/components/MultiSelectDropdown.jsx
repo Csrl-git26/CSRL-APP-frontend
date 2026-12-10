@@ -1,85 +1,24 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React from 'react';
+import { compareUploadedTests } from '../services/dataService';
 
+// Keep the existing array callback contract for dashboard data requests,
+// while allowing exactly one test to be selected.
 export default function MultiSelectDropdown({ options, selectedOptions, onChange, placeholder }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef(null);
-
-  useEffect(() => {
-    function handleClickOutside(event) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const handleSelectAllFmt = (e) => {
-    e.stopPropagation();
-    const fmtOptions = options;
-    const allFmtSelected = fmtOptions.length > 0 && fmtOptions.every(o => selectedOptions.includes(o));
-    
-    if (allFmtSelected) {
-      onChange([]);
-    } else {
-      onChange([...new Set([...selectedOptions, ...fmtOptions])]);
-    }
-  };
-
-  const toggleOption = (option, e) => {
-    e.stopPropagation();
-    if (selectedOptions.includes(option)) {
-      onChange(selectedOptions.filter(o => o !== option));
-    } else {
-      onChange([...selectedOptions, option]);
-    }
-  };
-
-  const displayText = options.length === 0
-    ? (placeholder || 'No tests available')
-    : selectedOptions.length === 0 ? "Select Tests"
-    : selectedOptions.length === 1 ? selectedOptions[0]
-    : `${selectedOptions.length} tests selected`;
+  const tests = [...new Set(options)].filter(test => test !== 'ALL_FMT')
+    .sort((a, b) => compareUploadedTests(b, a));
+  const selected = tests.find(test => selectedOptions.includes(test)) || tests[0] || '';
 
   return (
-    <div ref={dropdownRef} style={{ position: 'relative', display: 'inline-block' }}>
-      <button 
-        type="button"
-        className="input select" 
-        style={{ width: 200, fontSize: 13, textAlign: 'left', background: options.length === 0 ? '#f3f4f6' : '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: options.length === 0 ? '#9ca3af' : undefined }}
-        onClick={() => options.length > 0 && setIsOpen(!isOpen)}
-        disabled={options.length === 0}
-      >
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayText}</span>
-        {options.length > 0 && <span style={{ fontSize: 10 }}>▼</span>}
-      </button>
-      
-      {isOpen && options.length > 0 && (
-        <div style={{ position: 'absolute', top: '100%', left: 0, width: 220, background: '#fff', border: '1px solid var(--gray-300)', borderRadius: 6, zIndex: 9999, maxHeight: 300, overflowY: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
-          <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--gray-200)', background: 'var(--gray-50)', cursor: 'pointer' }} onClick={handleSelectAllFmt}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0 }}>
-              <input 
-                type="checkbox" 
-                checked={options.length > 0 && options.every(o => selectedOptions.includes(o))} 
-                readOnly
-              />
-              <strong style={{ fontSize: 13 }}>Select All Tests</strong>
-            </label>
-          </div>
-          <div style={{ padding: '4px 0' }}>
-            {options.map(col => (
-              <label key={col} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px', cursor: 'pointer', margin: 0, fontSize: 13, color: '#333' }} onClick={(e) => toggleOption(col, e)}>
-                <input 
-                  type="checkbox" 
-                  checked={selectedOptions.includes(col)} 
-                  readOnly
-                />
-                {col}
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+    <select
+      className="input select"
+      aria-label="Select test"
+      style={{ width: 200, fontSize: 13, background: tests.length ? '#fff' : '#f3f4f6' }}
+      value={selected}
+      disabled={tests.length === 0}
+      onChange={event => onChange([event.target.value])}
+    >
+      {tests.length === 0 && <option value="">{placeholder || 'No tests available'}</option>}
+      {tests.map(test => <option key={test} value={test}>{test}</option>)}
+    </select>
   );
 }

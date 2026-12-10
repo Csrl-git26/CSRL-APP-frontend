@@ -570,7 +570,7 @@ export default function AdminDashboard() {
         setData(d);
         const rankingCols = (d.testColumns || [])
           .filter((c) => !String(c).includes('_') && (/^(MMT|NCT|NMT|NRT|NAT|NEET)/i.test(c) === (globalStream === 'NEET')))
-          .sort((a, b) => compareUploadedTests(a, b));
+          .sort((a, b) => compareUploadedTests(b, a));
         const candidate = rankingCols[0];
         if (candidate && !selectedTestKey) setSelectedTestKey(candidate);
       })
@@ -631,13 +631,13 @@ export default function AdminDashboard() {
   const rankingTestColumns = useMemo(
     () => (data?.testColumns || [])
       .filter((c) => !String(c).includes('_'))
-      .sort((a, b) => compareUploadedTests(a, b)),
+      .sort((a, b) => compareUploadedTests(b, a)),
     [data]
   );
 
   const allTestOptions = useMemo(() => {
     const sorted = [...new Set([...manualTestOptions, ...rankingTestColumns])]
-      .sort((a, b) => compareUploadedTests(a, b));
+      .sort((a, b) => compareUploadedTests(b, a));
     return sorted;
   }, [manualTestOptions, rankingTestColumns]);
 
@@ -655,7 +655,7 @@ export default function AdminDashboard() {
       return !isNeetTest;
     });
     if (prefixFiltered.filter(k => k !== 'ALL_FMT').length > 0) {
-      const sorted = prefixFiltered.filter(k => k !== 'ALL_FMT').sort((a, b) => compareUploadedTests(a, b));
+      const sorted = prefixFiltered.filter(k => k !== 'ALL_FMT').sort((a, b) => compareUploadedTests(b, a));
       return sorted;
     }
 
@@ -684,7 +684,7 @@ export default function AdminDashboard() {
       }
     }
     if (baseKeys.size === 0) return [];
-    const sorted = [...baseKeys].sort((a, b) => compareUploadedTests(a, b));
+    const sorted = [...baseKeys].sort((a, b) => compareUploadedTests(b, a));
     return sorted;
   }, [allTestOptions, globalStream, data]);
 
@@ -698,7 +698,7 @@ export default function AdminDashboard() {
 
   const activeLeaderboardKeys = useMemo(() => {
     const valid = selectedLeaderboardTestKeys.filter(k => streamTestOptions.includes(k));
-    if (valid.length > 0) return valid;
+    if (valid.length > 0) return [valid.sort((a, b) => compareUploadedTests(b, a))[0]];
     const fallback = streamTestOptions.filter(o => o !== 'ALL_FMT')[0] || streamTestOptions[0];
     return fallback ? [fallback] : [];
   }, [selectedLeaderboardTestKeys, streamTestOptions]);
