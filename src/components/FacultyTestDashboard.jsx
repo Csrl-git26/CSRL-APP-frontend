@@ -1,3 +1,4 @@
+import FacultyAbsenceList from './FacultyAbsenceList';
 import AddTraineeFaculty from './AddTraineeFaculty';
 import { createPortal } from 'react-dom';
 import FacultyManagementCharts from './FacultyManagementCharts';
@@ -29,6 +30,7 @@ const latestProfileValue = (history, key) => {
 };
 
 export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = false }) {
+  const [profiles,setProfiles] = useState([]);
   const [rows,setRows] = useState([]), [loading,setLoading] = useState(true), [error,setError] = useState('');
   const [year,setYear] = useState('ALL'), [test,setTest] = useState('ALL'), [centre,setCentre] = useState('ALL'), [faculty,setFaculty] = useState('');
   const [importYear,setImportYear] = useState('2026-27'), [preview,setPreview] = useState(null), [busy,setBusy] = useState(false), [notice,setNotice] = useState('');
@@ -82,14 +84,14 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
       await load();
     } catch(e) { setError(e.message); } finally { setBusy(false); }
   };
-  const load = async () => { setLoading(true); setError(''); try { setRows((await request()).rows || []); } catch(e) { setError(e.message); } finally { setLoading(false); } };
-  useEffect(() => { let live = true; request().then(d => { if(live) setRows(d.rows || []); }).catch(e => { if(live) setError(e.message); }).finally(() => { if(live) setLoading(false); }); return () => { live = false; }; }, []);
+  const load = async () => { setLoading(true); setError(''); try { const data = await request(); setRows(data.rows || []); setProfiles(data.profiles || []); } catch(e) { setError(e.message); } finally { setLoading(false); } };
+  useEffect(() => { let live = true; request().then(d => { if(live) { setRows(d.rows || []); setProfiles(d.profiles || []); } }).catch(e => { if(live) setError(e.message); }).finally(() => { if(live) setLoading(false); }); return () => { live = false; }; }, []);
   useEffect(() => {
     if (uploadOnly || !rows.length) return;
     const latest = [...rows].sort((a,b) => b.year.localeCompare(a.year,undefined,{numeric:true}) || b.test.localeCompare(a.test,undefined,{numeric:true}))[0];
     setYear(latest.year); setTest(latest.test);
   }, [rows, uploadOnly]);
-  const options = key => [...new Set(rows.flatMap(r => key === 'centres' ? r.centres : [r[key]]).filter(Boolean))].sort((a,b) => a.localeCompare(b,undefined,{numeric:true}));
+  const options = key => [...new Set((key === 'test' ? rows : [...rows,...profiles]).flatMap(r => key === 'centres' ? r.centres : [r[key]]).filter(Boolean))].sort((a,b) => a.localeCompare(b,undefined,{numeric:true}));
   const filtered = useMemo(() => rows.filter(r => (year === 'ALL' || r.year === year) && (test === 'ALL' || r.test === test) && (centre === 'ALL' || r.centres.includes(centre))), [rows,year,test,centre]);
   const people = [...new Map(filtered.map(r => [r.email,r.name])).entries()];
   const chosen = people.some(([email]) => email === faculty) ? faculty : (people[0]?.[0] || '');
@@ -229,6 +231,7 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
     </section>}
     {!uploadOnly && (loading ? <p role="status">Loading trainee faculty results…</p> : !rows.length ? <section className="card">No trainee faculty test results uploaded yet.{isAdmin?' Upload the consolidated workbook above.':''}</section> : <>
       <section className="card" style={{display:'flex',gap:12,flexWrap:'wrap'}}>{[['Year',year,setYear,options('year')],['Test',test,setTest,options('test')],['Centre/project',centre,setCentre,options('centres')]].map(([label,value,set,opts])=><label key={label}>{label}<select className="input select" value={value} onChange={e=>set(e.target.value)}><option value="ALL">All</option>{opts.map(v=><option key={v}>{v}</option>)}</select></label>)}</section>
+      <FacultyAbsenceList rows={rows} profiles={profiles} year={year} test={test} centre={centre} />
       <FacultyManagementCharts rows={filtered} canRank={canRank} onSelect={openFacultyDetails}/>
       {detailsOpen && createPortal(<>
         <style>{'.trainee-faculty-details-dialog::backdrop { background: rgba(15,23,42,.25); }'}</style>
