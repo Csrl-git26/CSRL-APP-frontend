@@ -20,6 +20,23 @@ const testOrder = value => {
 };
 const compareFacultyTests = (a,b) => a.year.localeCompare(b.year,undefined,{numeric:true}) || testOrder(a.test)-testOrder(b.test) || (a.date && b.date ? a.date.localeCompare(b.date) : 0) || a.test.localeCompare(b.test,undefined,{numeric:true});
 
+// First result creation records when a test was introduced; later corrections keep its position.
+const newestFacultyTests = records => {
+  const uploads = new Map();
+  for (const row of records) {
+    const key = JSON.stringify([row.year,row.test]);
+    const created = Date.parse(row.createdAt || '');
+    const item = uploads.get(key) || {year:row.year,test:row.test,uploaded:Infinity};
+    if (Number.isFinite(created)) item.uploaded = Math.min(item.uploaded,created);
+    uploads.set(key,item);
+  }
+  return [...uploads.values()].sort((a,b) =>
+    b.year.localeCompare(a.year,undefined,{numeric:true}) ||
+    ((Number.isFinite(b.uploaded) ? b.uploaded : 0) - (Number.isFinite(a.uploaded) ? a.uploaded : 0)) ||
+    testOrder(b.test)-testOrder(a.test) ||
+    b.test.localeCompare(a.test,undefined,{numeric:true}));
+};
+
 // Marks-only uploads may omit profile details; use the latest populated value in this faculty's filtered history.
 const latestProfileValue = (history, key) => {
   for (let i = history.length - 1; i >= 0; i -= 1) {
@@ -88,10 +105,17 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
   useEffect(() => { let live = true; request().then(d => { if(live) { setRows(d.rows || []); setProfiles(d.profiles || []); } }).catch(e => { if(live) setError(e.message); }).finally(() => { if(live) setLoading(false); }); return () => { live = false; }; }, []);
   useEffect(() => {
     if (uploadOnly || !rows.length) return;
-    const latest = [...rows].sort((a,b) => b.year.localeCompare(a.year,undefined,{numeric:true}) || b.test.localeCompare(a.test,undefined,{numeric:true}))[0];
+    const latest = newestFacultyTests(rows)[0];
     setYear(latest.year); setTest(latest.test);
   }, [rows, uploadOnly]);
-  const options = key => [...new Set((key === 'test' ? rows : [...rows,...profiles]).flatMap(r => key === 'centres' ? r.centres : [r[key]]).filter(Boolean))].sort((a,b) => a.localeCompare(b,undefined,{numeric:true}));
+  const options = key => key === 'test'
+    ? [...new Set(newestFacultyTests(rows.filter(r => year === 'ALL' || r.year === year)).map(r => r.test))]
+    : [...new Set([...rows,...profiles].flatMap(r => key === 'centres' ? r.centres : [r[key]]).filter(Boolean))].sort((a,b) => a.localeCompare(b,undefined,{numeric:true}));
+  useEffect(() => {
+    if (uploadOnly || year === 'ALL' || test === 'ALL') return;
+    const tests = newestFacultyTests(rows.filter(r => r.year === year));
+    if (tests.length && !tests.some(r => r.test === test)) setTest(tests[0].test);
+  }, [rows,year,test,uploadOnly]);
   const filtered = useMemo(() => rows.filter(r => (year === 'ALL' || r.year === year) && (test === 'ALL' || r.test === test) && (centre === 'ALL' || r.centres.includes(centre))), [rows,year,test,centre]);
   const people = [...new Map(filtered.map(r => [r.email,r.name])).entries()];
   const chosen = people.some(([email]) => email === faculty) ? faculty : (people[0]?.[0] || '');
