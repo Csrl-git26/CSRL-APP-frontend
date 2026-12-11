@@ -1,3 +1,4 @@
+import ResultWorkbook from './ResultWorkbook';
 import { clearAdvancedFallback } from '../services/advancedAttemptMetrics';
 import { getExamScope } from '../services/examScope';
 import * as XLSX from 'xlsx';
@@ -58,7 +59,7 @@ function SectionTitle({ Icon, children, color = '#3b82f6' }) {
   );
 }
 
-function KpiCard({ icon: Icon, value, label, sub, bg, color, onClick, labelFontSize = 14, valueColor, subColor, progressBar, summaryAction, signal }) {
+function KpiCard({ icon: Icon, value, label, sub, bg, color, onClick, labelFontSize = 14, valueColor, subColor, progressBar, summaryAction, signal, footer }) {
   const [isHovered, setIsHovered] = useState(false);
   return (
     <div className="card" onClick={onClick} 
@@ -93,6 +94,7 @@ function KpiCard({ icon: Icon, value, label, sub, bg, color, onClick, labelFontS
         </div>
         {sub && <div style={{ fontSize:13, fontWeight:600, color: subColor || '#64748b', marginTop:1, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis', textShadow: '0px 1px 1px rgba(255,255,255,0.9), 0px 2px 5px rgba(37,99,235,0.4)' }}>{sub}</div>}
         {progressBar && !progressBar.hideDetails && <div style={{ fontSize:11, fontWeight:700, color: '#64748b', marginTop:4 }}><span style={{ color: progressBar.color || color }}>{progressBar.displayValue ?? progressBar.value}</span> / {progressBar.max} <span style={{ fontWeight: 600 }}>{progressBar.tooltipText}</span></div>}
+        {footer}
         {summaryAction && (
           <button type="button" onClick={event => { event.stopPropagation(); summaryAction.onClick(); }}
             style={{ display: 'flex', alignItems: 'center', gap: 7, alignSelf: 'flex-start', maxWidth: '100%', marginTop: 8, padding: '5px 0', border: 0, background: 'transparent', color: '#1a4fa0', fontSize: 11, fontWeight: 700, textAlign: 'left', lineHeight: 1.35, cursor: 'pointer' }}>
@@ -1010,6 +1012,7 @@ export default function InsightsDashboard({ testInsights, data, overview, topRan
            progressBar={{ value: totalQualified, max: totalStudents, color: '#3b82f6', tooltipText: stream === 'NEET' ? 'MBBS / Total Student' : 'Qualified / Total Student' }}
            bg="#f0f5ff" color="#1a4fa0"/>
         <KpiCard icon={BarChart3} value={centreBoard.length} label="ACTIVE CENTRE" onClick={onActiveCentresClick}
+          footer={<ResultWorkbook stream={stream} branch={branch} testKey={selectedTestKey} compact />}
           progressBar={{ value: centreBoard.length - redFlagCentres.length, max: centreBoard.length, color: '#3b82f6', tooltipText: 'OK Centres / Total Centres' }}
           bg="#f0f5ff" color="#1a4fa0"/>
         <KpiCard 
