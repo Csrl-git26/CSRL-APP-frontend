@@ -1023,7 +1023,7 @@ export default function InsightsDashboard({ testInsights, data, overview, topRan
           onClick={() => setShowQualificationSummary(true)}
           summaryAction={{ onClick: () => setShowQualificationSummary(true) }}
           signal={{
-            color: qualRate == null || !totalAppeared ? '#94a3b8' : qualRate >= (stream === 'NEET' ? 50 : branch === 'ADVANCED' ? 60 : 80) ? '#2563eb' : '#f97316',
+            color: '#f97316',
             label: qualRate == null || !totalAppeared ? 'No qualification data' : `${formatOneDecimal(qualRate)}% qualified — ${qualRate >= (stream === 'NEET' ? 50 : branch === 'ADVANCED' ? 60 : 80) ? 'at or above' : 'below'} ${stream === 'NEET' ? 50 : branch === 'ADVANCED' ? 60 : 80}% target`
           }}
           progressBar={{ value: totalQualified, max: totalAppeared, color: '#3b82f6', tooltipText: stream === 'NEET' ? 'MBBS / Appeared' : 'Qualified / Appeared' }}
