@@ -27,7 +27,7 @@ export default function ResultWorkbook({stream,branch,testKey,testOptions=[],adm
    <ResultWorkbookGrid book={book} sheet={sheet} original={original}/>
   </div>) : null;
  const disabled = busy||!selected||selected.includes(',')||selected==='ALL_FMT'||(admin&&!file);
- const light = busy ? '#f97316' : disabled ? '#94a3b8' : '#2563eb';
+ const light = '#f97316';
  return <div onClick={compact ? event=>event.stopPropagation() : undefined} style={admin?{background:'#fff',padding:24,borderRadius:16,marginBottom:24,border:'1px solid #dbeafe'}:{display:'inline-block'}}>
   {admin&&<><h3>Upload Result Excel</h3><p>{stream}{stream==='JEE'?' / '+branch:''} — original workbook for centre users</p><select value={test} onChange={e=>setTest(e.target.value)}><option value="">Select test</option>{testOptions.filter(t=>t!=='ALL_FMT'&&!t.includes(',')).map(t=><option key={t}>{t}</option>)}</select> <input type="file" accept=".xlsx" onChange={e=>setFile(e.target.files[0]||null)}/></>}
   <button type="button" className={compact ? undefined : 'btn btn-primary'} style={compact ? {display:'flex',alignItems:'center',gap:7,marginTop:8,padding:'5px 0',border:0,background:'transparent',color:'#1a4fa0',fontSize:11,fontWeight:700,textAlign:'left',lineHeight:1.35,cursor:disabled?'default':'pointer'} : {borderRadius:12,padding:'10px 14px'}} disabled={disabled} onClick={run}>{compact&&<span aria-hidden="true" style={{width:10,height:10,flexShrink:0,borderRadius:'50%',background:light,boxShadow:`0 0 7px ${light}`,border:'1px solid #fff'}}/>}{busy?'Loading…':admin?'Upload Result Excel':'Download Result Excel'}</button>
