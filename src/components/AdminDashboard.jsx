@@ -1846,7 +1846,18 @@ export default function AdminDashboard() {
     </div>
   );
 
-  const rankingSubjects = allSubjects.filter(subject => !/^(MBBS|STATUS)$/i.test(String(subject).trim()));
+  // Only subject marks belong in ranking tables; raw attempt/accuracy fields are not subjects.
+  const rankingSubjects = allSubjects.filter(subject =>
+    /^(physics|chemistry|math|mathematics|botany|zoology|biology)$/i.test(String(subject).trim())
+  ).filter((subject,index,subjects) => {
+    const key = value => String(value).trim().toLowerCase().replace(/^mathematics$/, 'math');
+    return subjects.findIndex(value => key(value) === key(subject)) === index;
+  });
+  const formatRankingMarks = value => {
+    if (value === null || value === undefined || String(value).trim() === '') return '—';
+    const number = Number(value);
+    return Number.isFinite(number) ? (Number.isInteger(number) ? String(number) : number.toFixed(1)) : '—';
+  };
 
   const Top30Section = () => (
     <div className="card">
@@ -1907,17 +1918,17 @@ export default function AdminDashboard() {
                   }
                   return (
                     <td key={sub} style={{ color: val === undefined ? 'var(--gray-200)' : 'inherit' }}>
-                      {val ?? '—'}
+                      {formatRankingMarks(val)}
                     </td>
                   );
                 })}
-                <td><strong style={{ fontSize: 13, color: '#1a4fa0' }}>{m.marks}</strong></td>
+                <td><strong style={{ fontSize: 13, color: '#1a4fa0' }}>{formatRankingMarks(m.marks)}</strong></td>
                 {streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).map(t => <td key={t} style={{ color: 'var(--gray-400)', fontSize: 11, textAlign: 'center' }}>{m.fmtRanks?.[t] || 'Absent'}</td>)}
               </tr>
             );
           })}
           {!topRanked.length && (
-            <tr><td colSpan={rankingSubjects.length + 5 + streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).length} style={{ textAlign: 'center', padding: 24, color: 'var(--gray-400)' }}>No data for {selectedTestKey}.</td></tr>
+            <tr><td colSpan={rankingSubjects.length + 6 + streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).length} style={{ textAlign: 'center', padding: 24, color: 'var(--gray-400)' }}>No data for {selectedTestKey}.</td></tr>
           )}
         </tbody>
       </table>
@@ -1983,16 +1994,16 @@ export default function AdminDashboard() {
                 }
                 return (
                   <td key={sub} style={{ color: val === undefined ? 'var(--gray-200)' : 'inherit' }}>
-                    {val ?? '—'}
+                    {formatRankingMarks(val)}
                   </td>
                 );
               })}
-              <td><strong style={{ fontSize: 13, color: 'var(--red)' }}>{m.marks}</strong></td>
+              <td><strong style={{ fontSize: 13, color: 'var(--red)' }}>{formatRankingMarks(m.marks)}</strong></td>
                 {streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).map(t => <td key={t} style={{ color: 'var(--gray-400)', fontSize: 11, textAlign: 'center' }}>{m.fmtRanks?.[t] || 'Absent'}</td>)}
             </tr>
           )})}
           {!bottomRanked.length && (
-            <tr><td colSpan={rankingSubjects.length + 5 + streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).length} style={{ textAlign: 'center', padding: 24, color: 'var(--gray-400)' }}>No data for {selectedTestKey}.</td></tr>
+            <tr><td colSpan={rankingSubjects.length + 6 + streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).length} style={{ textAlign: 'center', padding: 24, color: 'var(--gray-400)' }}>No data for {selectedTestKey}.</td></tr>
           )}
         </tbody>
       </table>
