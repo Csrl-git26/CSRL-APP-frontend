@@ -38,34 +38,92 @@ const newestFacultyTests = records => {
     b.test.localeCompare(a.test,undefined,{numeric:true}));
 };
 
-function downloadFacultyPerformance(rows, profiles, year, centre) {
+async function downloadFacultyPerformance(rows, profiles, year, centre) {
   const scoped = rows.filter(r => year === 'ALL' || r.year === year);
-  const data = [['Academic year','Test','Trainee faculty','Subject','Centre/project','Status','Marks','Max marks','Score %','Attempted','Correct','Accuracy %','Qualification']];
-  const percent = value => Number.isFinite(value) ? {t:'n', v:value, z:'0.0%'} : null;
-  for (const item of newestFacultyTests(scoped)) {
+  const tests = newestFacultyTests(scoped).map(item => {
     const results = scoped.filter(r => r.year === item.year && r.test === item.test &&
       (centre === 'ALL' || r.centres.includes(centre)));
-    const fields = r => [item.year,item.test,r.name,r.subject,r.centres.join(', ')];
-    for (const r of results.sort((a,b) => a.name.localeCompare(b.name))) {
-      if (['LEAVE','MEDICAL LEAVE'].includes(r.status)) {
-        data.push([...fields(r),r.status]);
-      } else if (r.status === 'APPEARED' && [r.marks,r.attempted,r.correct].some(Number.isFinite)) {
-        data.push([...fields(r),'Appeared',r.marks,r.maxMarks,
-          percent(r.maxMarks > 0 && Number.isFinite(r.marks) ? r.marks/r.maxMarks : null),
-          r.attempted,r.correct,percent(Number.isFinite(r.accuracy) ? r.accuracy/100 : null),r.qualification]);
+    const appeared = results.filter(r => r.status === 'APPEARED' &&
+      [r.marks,r.attempted,r.correct].some(Number.isFinite)).sort((a,b) => a.name.localeCompare(b.name));
+    const leave = results.filter(r => ['LEAVE','MEDICAL LEAVE'].includes(r.status));
+    const absent = facultyAbsences(scoped, profiles, item.year, item.test, centre) || [];
+    return {...item, appeared, leave, absent};
+  }).filter(t => t.appeared.length + t.leave.length + t.absent.length);
+  if (!tests.length) throw new Error('No trainee faculty data for this year and centre.');
+
+  const { jsPDF } = await import('jspdf');
+  const doc = new jsPDF({orientation:'landscape',unit:'pt',format:'a4',compress:true});
+  const navy = '#103568', blue = '#215fd6', teal = '#008576', muted = '#476281';
+  const label = (value,x,y,size=10,color=navy,bold=false) => {
+    doc.setFont('helvetica',bold ? 'bold' : 'normal').setFontSize(size).setTextColor(color);
+    doc.text(String(value ?? '-'),x,y);
+  };
+  const box = (x,y,w,h,color) => doc.setFillColor(color).rect(x,y,w,h,'F');
+  const score = r => r.maxMarks > 0 && Number.isFinite(r.marks) ? 100*r.marks/r.maxMarks : null;
+  const mean = values => {
+    const nums = values.filter(Number.isFinite);
+    return nums.length ? nums.reduce((a,b)=>a+b,0)/nums.length : null;
+  };
+  const bar = (value,x,y,width,color) => {
+    if (!Number.isFinite(value)) return label('-',x,y);
+    box(x,y-8,width,8,'#e1eaf5');
+    if (value > 0) box(x,y-8,width*Math.min(value,100)/100,8,color);
+    label(value.toFixed(1)+'%',x+width+7,y,9,color,true);
+  };
+  let page = 0, y;
+  function header(title,subtitle,columns) {
+    if (page++) doc.addPage();
+    box(0,0,842,78,navy);
+    label('CSRL    /    TRAINEE FACULTY                                       '+(centre === 'ALL' ? 'All centres' : centre),30,24,10,'#c8dfff',true);
+    label(title,30,57,21,'#ffffff',true);
+    label(subtitle,30,100,11,muted);
+    box(28,114,786,27,'#e6effb');
+    for (const [name,x] of columns) label(name,x,131,9,navy,true);
+    label('CSRL   /   All tests performance',30,576,9,muted);
+    label('Page '+page,763,576,9,muted);
+    y = 141;
+  }
+  const summary = () => header('All tests performance', 'Average score and accuracy use available appeared results only. Tests are listed newest first.',
+    [['Year',34],['Test',110],['Appeared',202],['Absent',266],['Leave',320],['Qualified',370],['Mean score',440],['Mean accuracy',634]]);
+  summary();
+  for (const t of tests) {
+    if (y+32 > 555) summary();
+    const qualified = t.appeared.filter(r=>r.qualification === 'QUALIFIED').length;
+    [t.year,t.test,t.appeared.length,t.absent.length,t.leave.length,qualified].forEach((v,i)=>
+      label(v,[34,110,202,266,320,370][i],y+20,10,navy,i===1));
+    bar(mean(t.appeared.map(score)),440,y+20,119,blue);
+    bar(mean(t.appeared.map(r=>r.accuracy)),634,y+20,119,teal);
+    y+=32;
+    box(28,y-1,786,0.6,'#dae5f1');
+  }
+  for (const t of tests) {
+    const detail = () => header(t.test+'   /   '+t.year,
+      'Appeared: '+t.appeared.length+'      Absent: '+t.absent.length+'      Leave: '+t.leave.length,
+      [['Trainee faculty',34],['Subject',191],['Centre',284],['Marks / Max',354],['Att.',431],['Correct',465],['Score',514],['Accuracy',620],['Status',727]]);
+    detail();
+    for (const r of [...t.appeared,...t.leave,...t.absent]) {
+      const present = r.status === 'APPEARED';
+      const status = present ? (r.qualification || 'Appeared') : r.status.startsWith('Absent') ? 'Absent' : r.status;
+      doc.setFont('helvetica','normal').setFontSize(9);
+      const cells = [r.name,r.subject,r.centres.join(', '),status].map((v,i) =>
+        doc.splitTextToSize(v || '-',[150,88,64,80][i]));
+      const height = Math.max(30,14+11*Math.max(...cells.map(c=>c.length)));
+      if (y+height > 555) detail();
+      const baseline = y+16;
+      cells.forEach((lines,i) => lines.forEach((line,j) =>
+        label(line,[34,191,284,727][i],baseline+11*j,9,i===3 && !present ? '#ac4609' : navy)));
+      if (present) {
+        label((r.marks ?? '-')+' / '+(r.maxMarks ?? '-'),354,baseline,9);
+        label(r.attempted,431,baseline,9);
+        label(r.correct,465,baseline,9);
+        bar(score(r),514,baseline,51,blue);
+        bar(r.accuracy,620,baseline,51,teal);
       }
-    }
-    for (const r of facultyAbsences(scoped, profiles, item.year, item.test, centre) || []) {
-      data.push([...fields(r),'Absent']);
+      y+=height;
+      box(28,y-1,786,0.6,'#dae5f1');
     }
   }
-  if (data.length === 1) throw new Error('No trainee faculty data for this year and centre.');
-  const wb = XLSX.utils.book_new();
-  const sheet = XLSX.utils.aoa_to_sheet(data);
-  sheet['!cols'] = [17,15,32,20,26,19,11,13,12,13,12,14,20].map(wch => ({wch}));
-  sheet['!autofilter'] = {ref:sheet['!ref']};
-  XLSX.utils.book_append_sheet(wb,sheet,'All Tests');
-  XLSX.writeFile(wb,`Trainee-Faculty-All-Tests-${year}-${centre.replace(/[^a-z0-9_-]/gi,'_')}.xlsx`);
+  doc.save(`Trainee-Faculty-All-Tests-${year}-${centre.replace(/[^a-z0-9_-]/gi,'_')}.pdf`);
 }
 
 // Marks-only uploads may omit profile details; use the latest populated value in this faculty's filtered history.
@@ -287,12 +345,14 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
     {!uploadOnly && (loading ? <p role="status">Loading trainee faculty results…</p> : !rows.length ? <section className="card">No trainee faculty test results uploaded yet.{isAdmin?' Upload the consolidated workbook above.':''}</section> : <>
       <section className="card" style={{display:'flex',gap:12,flexWrap:'wrap'}}>{[['Year',year,setYear,options('year')],['Test',test,setTest,options('test')],['Centre/project',centre,setCentre,options('centres')]].map(([label,value,set,opts])=><label key={label}>{label}<select className="input select" value={value} onChange={e=>set(e.target.value)}><option value="ALL">All</option>{opts.map(v=><option key={v}>{v}</option>)}</select></label>)}
         <button type="button" className="btn btn-primary" style={{marginLeft:'auto',alignSelf:'flex-end'}}
-          disabled={loading || !rows.length}
+          disabled={busy || loading || !rows.length}
           title="All tests for the selected year and centre/project"
-          onClick={() => {
-            try { downloadFacultyPerformance(rows, profiles, year, centre); }
+          onClick={async () => {
+            setBusy(true);
+            try { await downloadFacultyPerformance(rows, profiles, year, centre); }
             catch (e) { setError(e.message); }
-          }}>Download All Test Performance (Excel)</button>
+            finally { setBusy(false); }
+          }}>Download All Tests Performance (PDF)</button>
       </section>
       <FacultyAbsenceList rows={rows} profiles={profiles} year={year} test={test} centre={centre} />
       <FacultyManagementCharts rows={filtered} canRank={canRank} onSelect={openFacultyDetails}/>
