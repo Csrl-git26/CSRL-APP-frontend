@@ -39,8 +39,8 @@ const newestFacultyTests = records => {
 };
 
 async function saveIndividualReport(chart, history, centres, year) {
-  const svg = chart?.querySelector('svg.recharts-surface');
-  if (!svg || !svg.clientWidth) throw new Error('Chart not ready');
+  const svg = chart?.querySelector('.recharts-cartesian-grid')?.ownerSVGElement;
+  if (!svg || !svg.clientWidth || !svg.clientHeight) throw new Error('Chart not ready');
   // Copy the entire plot, including the portion outside the horizontal scroll area.
   const copy = svg.cloneNode(true);
   copy.setAttribute('width', svg.clientWidth);
@@ -58,7 +58,8 @@ async function saveIndividualReport(chart, history, centres, year) {
   canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
 
   const { jsPDF } = await import('jspdf');
-  const pdf = new jsPDF({orientation:'landscape',unit:'pt',format:'a4',compress:true});
+  const pageHeight = Math.max(820, 546 + history.length*19);
+  const pdf = new jsPDF({orientation:pageHeight > 842 ? 'portrait' : 'landscape',unit:'pt',format:[842,pageHeight],compress:true});
   const last = history[history.length-1];
   const marks = history.map(r=>r.marks).filter(Number.isFinite);
   const text = (value,x,y,size,color,width) => {
@@ -79,14 +80,33 @@ async function saveIndividualReport(chart, history, centres, year) {
     text(title,x+15,149,11,'#476281',220);
     text(value,x+15,176,20,'#1d4ed8',220);
   });
-  const w = Math.min(790,338*image.width/image.height);
-  pdf.addImage(canvas,'PNG',(842-w)/2,202,w,338);
+  const w = Math.min(790,244*image.width/image.height);
+  pdf.addImage(canvas,'PNG',(842-w)/2,201,w,244);
   const legend = [['Marks','#2563eb'],['Accuracy %','#10b981']];
   if (history.some(r=>r.percent!==null)) legend.push(['Marks %','#8b5cf6']);
   legend.forEach(([title,color],i)=>{
     const x=421-legend.length*57+i*114+17;
-    pdf.setFillColor(color).circle(x,557,4,'F');
-    text(title,x+10,561,11,color,100);
+    pdf.setFillColor(color).circle(x,453,4,'F');
+    text(title,x+10,457,11,color,100);
+  });
+  text('Test-wise performance',30,486,14,'#103568',780);
+  const columns = ['Test','Marks / Max','Attempted','Correct','Accuracy','Marks %','Result'];
+  const positions = [39,185,305,402,486,580,674,812];
+  pdf.setFillColor('#103568').rect(30,498,782,25,'F');
+  columns.forEach((v,i)=>text(v,positions[i],515,11,'#ffffff',positions[i+1]-10-positions[i]));
+  const pct = v => Number.isFinite(v) ? v.toFixed(1)+'%' : '-';
+  const height = Math.min(31,(pageHeight-545)/history.length);
+  history.forEach((r,index)=>{
+    const top = 523+height*index;
+    pdf.setFillColor(index%2 ? '#ffffff' : '#eff6ff').rect(30,top,782,height,'F');
+    const appeared = r.status === 'APPEARED';
+    const status = appeared ? r.qualification || 'Appeared' : ['LEAVE','MEDICAL LEAVE'].includes(r.status) ? r.status : 'Absent';
+    const values = [r.label,appeared ? (r.marks ?? '-')+' / '+(r.maxMarks ?? '-') : '-',
+      appeared ? r.attempted : '-',appeared ? r.correct : '-',pct(r.accuracy),pct(r.percent),status];
+    values.forEach((v,i)=>{
+      pdf.setFont('helvetica',i===0 || i===6 ? 'bold' : 'normal');
+      text(v,positions[i],top+height/2+4,11,i===6 && (!appeared || status==='NOT QUALIFIED') ? '#ad4509' : '#103568',positions[i+1]-positions[i]-10);
+    });
   });
   pdf.save('Trainee-Faculty-'+last.name.replace(/[^a-z0-9_-]+/gi,'-')+'-'+year+'.pdf');
 }
