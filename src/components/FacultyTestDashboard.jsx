@@ -38,6 +38,59 @@ const newestFacultyTests = records => {
     b.test.localeCompare(a.test,undefined,{numeric:true}));
 };
 
+async function saveIndividualReport(chart, history, centres, year) {
+  const svg = chart?.querySelector('svg.recharts-surface');
+  if (!svg || !svg.clientWidth) throw new Error('Chart not ready');
+  // Copy the entire plot, including the portion outside the horizontal scroll area.
+  const copy = svg.cloneNode(true);
+  copy.setAttribute('width', svg.clientWidth);
+  copy.setAttribute('height', svg.clientHeight);
+  copy.style.cssText = 'font-family:Arial,sans-serif';
+  const image = new Image();
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], {type:'image/svg+xml'}));
+  try {
+    image.src = url;
+    await image.decode();
+  } finally { URL.revokeObjectURL(url); }
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.min(6000, image.width*2);
+  canvas.height = image.height*2;
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({orientation:'landscape',unit:'pt',format:'a4',compress:true});
+  const last = history[history.length-1];
+  const marks = history.map(r=>r.marks).filter(Number.isFinite);
+  const text = (value,x,y,size,color,width) => {
+    const str = String(value ?? '-');
+    pdf.setFontSize(size);
+    pdf.setFontSize(size*Math.min(1,width/(pdf.getTextWidth(str)||1)));
+    pdf.setTextColor(color).text(str,x,y);
+  };
+  pdf.setFont('helvetica','bold');
+  pdf.setFillColor('#103568').rect(0,0,842,88,'F');
+  text('CSRL   /   TRAINEE FACULTY PERFORMANCE',32,28,11,'#cee4ff',570);
+  text(year === 'ALL' ? 'All academic years' : year,672,28,12,'#ffffff',140);
+  text(last.name,32,66,24,'#ffffff',775);
+  text([[...new Set(history.map(r=>r.subject).filter(Boolean))].join(', '),centres].filter(Boolean).join('   /   '),32,112,12,'#334e70',775);
+  [['Tests recorded',history.length],['Best marks',marks.length ? show(Math.max(...marks)) : '-'],['Latest marks',last.marks == null ? '-' : show(last.marks)]].forEach(([title,value],i)=>{
+    const x = 30+i*264;
+    pdf.setFillColor('#eff6ff').roundedRect(x,128,252,60,8,8,'F');
+    text(title,x+15,149,11,'#476281',220);
+    text(value,x+15,176,20,'#1d4ed8',220);
+  });
+  const w = Math.min(790,338*image.width/image.height);
+  pdf.addImage(canvas,'PNG',(842-w)/2,202,w,338);
+  const legend = [['Marks','#2563eb'],['Accuracy %','#10b981']];
+  if (history.some(r=>r.percent!==null)) legend.push(['Marks %','#8b5cf6']);
+  legend.forEach(([title,color],i)=>{
+    const x=421-legend.length*57+i*114+17;
+    pdf.setFillColor(color).circle(x,557,4,'F');
+    text(title,x+10,561,11,color,100);
+  });
+  pdf.save('Trainee-Faculty-'+last.name.replace(/[^a-z0-9_-]+/gi,'-')+'-'+year+'.pdf');
+}
+
 async function downloadFacultyPerformance(rows, profiles, year, centre) {
   const scoped = rows.filter(r => year === 'ALL' || r.year === year);
   const tests = newestFacultyTests(scoped).map(item => {
@@ -146,6 +199,8 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
   const [newTestName,setNewTestName] = useState('');
   const normalizeTestName = value => String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   const newTestExists = rows.some(row => row.year === importYear.trim() && normalizeTestName(row.test) === normalizeTestName(newTestName));
+  const chartRef = useRef(null);
+  const [savingReport,setSavingReport] = useState(false);
   const [detailsOpen,setDetailsOpen] = useState(false);
   const detailsRef = useRef(null);
   const openFacultyDetails = email => { setFaculty(email); setDetailsOpen(true); };
@@ -206,7 +261,7 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
     if (tests.length && !tests.some(r => r.test === test)) setTest(tests[0].test);
   }, [rows,year,test,uploadOnly]);
   const filtered = useMemo(() => rows.filter(r => (year === 'ALL' || r.year === year) && (test === 'ALL' || r.test === test) && (centre === 'ALL' || r.centres.includes(centre))), [rows,year,test,centre]);
-  const people = [...new Map(filtered.map(r => [r.email,r.name])).entries()];
+  const people = [...new Map(rows.filter(r => (year === "ALL" || r.year === year) && (centre === "ALL" || r.centres.includes(centre))).map(r => [r.email,r.name])).entries()];
   const chosen = people.some(([email]) => email === faculty) ? faculty : (people[0]?.[0] || '');
   const history = rows.filter(r => r.email === chosen && (year === 'ALL' || r.year === year)).sort(compareFacultyTests).map(r => ({...r,label:year === 'ALL' ? `${r.test} · ${r.year}` : r.test,marks:r.status === 'APPEARED' ? r.marks : null,accuracy:r.status === 'APPEARED' ? r.accuracy : null,percent:r.status === 'APPEARED' && r.maxMarks > 0 && r.marks !== null ? r.marks/r.maxMarks*100 : null}));
   const facultyCentres = [...new Set(history.flatMap(r => r.centres || []).filter(Boolean))].sort().join(', ');
@@ -345,6 +400,8 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
     {!uploadOnly && (loading ? <p role="status">Loading trainee faculty results…</p> : !rows.length ? <section className="card">No trainee faculty test results uploaded yet.{isAdmin?' Upload the consolidated workbook above.':''}</section> : <>
       <section className="card" style={{display:'flex',gap:12,flexWrap:'wrap'}}>{[['Year',year,setYear,options('year')],['Test',test,setTest,options('test')],['Centre/project',centre,setCentre,options('centres')]].map(([label,value,set,opts])=><label key={label}>{label}<select className="input select" value={value} onChange={e=>set(e.target.value)}><option value="ALL">All</option>{opts.map(v=><option key={v}>{v}</option>)}</select></label>)}
         <button type="button" className="btn btn-primary" style={{marginLeft:'auto',alignSelf:'flex-end'}}
+          disabled={loading || !people.length} onClick={()=>openFacultyDetails(chosen)}>Select Faculty &amp; Download PDF</button>
+        <button type="button" className="btn btn-primary" style={{alignSelf:'flex-end'}}
           disabled={busy || loading || !rows.length}
           title="All tests for the selected year and centre/project"
           onClick={async () => {
@@ -366,7 +423,15 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
             if(e.clientX<rect.left || e.clientX>rect.right || e.clientY<rect.top || e.clientY>rect.bottom) setDetailsOpen(false);
           }}
           style={{position:'fixed',margin:0,right:'auto',bottom:'auto',transform:'translate(-50%,-50%)',padding:24,border:'1px solid #dbeafe',borderRadius:16,overflowY:'auto',boxSizing:'border-box',background:'rgba(255,255,255,.65)',backdropFilter:'blur(2px)',WebkitBackdropFilter:'blur(2px)',color:'#0f172a',boxShadow:'0 24px 80px rgba(0,0,0,.3)'}}>
-        <div style={{display:'flex',justifyContent:'flex-end',marginBottom:12}}><button className="btn btn-ghost" onClick={()=>setDetailsOpen(false)}>Close details</button></div>
+        <div style={{display:'flex',justifyContent:'flex-end',gap:10,flexWrap:'wrap',marginBottom:12}}>
+          <button type="button" className="btn btn-primary" disabled={!history.length || savingReport}
+            onClick={async () => {
+              setSavingReport(true);
+              try { await saveIndividualReport(chartRef.current, history, facultyCentres, year); }
+              catch { window.alert('Could not create the PDF. Wait for the graph to load and try again.'); }
+              finally { setSavingReport(false); }
+            }}>{savingReport ? 'Preparing PDF...' : 'Download Selected Faculty PDF'}</button>
+          <button className="btn btn-ghost" onClick={()=>setDetailsOpen(false)}>Close details</button></div>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:16,flexWrap:'wrap',marginBottom:20}}>
           <div><h3 id="trainee-faculty-details-title" style={{color:'#1e3a8a',fontSize:22,marginBottom:6}}>Trainee Faculty Details</h3><p style={{color:'#64748b',fontSize:13}}>Follow performance from CMT01 onwards.</p></div>
           <label style={{minWidth:220,flex:'0 1 340px',fontSize:12,fontWeight:700,color:'#475569'}}>SELECT TRAINEE FACULTY
@@ -381,7 +446,7 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
             {[['Tests recorded',history.length],['Best marks',history.some(r=>Number.isFinite(r.marks))?show(Math.max(...history.filter(r=>Number.isFinite(r.marks)).map(r=>r.marks))):'—'],['Latest marks',show(history[history.length-1].marks)]].map(([label,value])=><div key={label} style={{flex:'1 1 150px',padding:'12px 16px',borderRadius:12,background:'rgba(239,246,255,.55)'}}><span style={{fontSize:12,color:'#64748b'}}>{label}</span><strong style={{display:'block',fontSize:24,color:'#1d4ed8',marginTop:4}}>{value}</strong></div>)}
           </div>
           <div style={{overflowX:'auto',background:'linear-gradient(180deg,rgba(248,251,255,.45),rgba(255,255,255,.3))',borderRadius:14,border:'1px solid #e2e8f0',paddingTop:16}}>
-            <div style={{minWidth:Math.max(480,history.length*110)}}>
+            <div ref={chartRef} style={{minWidth:Math.max(480,history.length*110)}}>
               <ResponsiveContainer width="100%" height={380}>
                 <LineChart data={history} margin={{top:20,right:28,bottom:16,left:18}}>
                   <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#dbe4f0"/>
@@ -390,9 +455,9 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
                   <YAxis yAxisId="pct" orientation="right" domain={[0,100]} tick={{fontSize:12,fill:'#64748b'}} axisLine={false} tickLine={false} tickFormatter={v=>v+'%'}/>
                   <Tooltip contentStyle={{borderRadius:12,border:'1px solid #dbeafe',boxShadow:'0 8px 24px rgba(30,58,138,.12)',fontSize:13}} formatter={(v,name)=>[show(v)+(name.includes('%')?'%':''),name]} labelStyle={{fontWeight:800,color:'#1e3a8a',marginBottom:8}}/>
                   <Legend iconType="circle" wrapperStyle={{fontSize:13,paddingTop:12}}/>
-                  <Line yAxisId="marks" dataKey="marks" name="Marks" stroke="#2563eb" strokeWidth={3} dot={{r:5,fill:'#2563eb',stroke:'#fff',strokeWidth:2}} activeDot={{r:8}} connectNulls={false}/>
-                  <Line yAxisId="pct" dataKey="accuracy" name="Accuracy %" stroke="#10b981" strokeWidth={3} dot={{r:4,fill:'#10b981',stroke:'#fff',strokeWidth:2}} activeDot={{r:7}} connectNulls={false}/>
-                  {history.some(r=>r.percent!==null)&&<Line yAxisId="pct" dataKey="percent" name="Marks %" stroke="#8b5cf6" strokeWidth={2} strokeDasharray="5 4" dot={{r:4}} connectNulls={false}/>}
+                  <Line isAnimationActive={false} yAxisId="marks" dataKey="marks" name="Marks" stroke="#2563eb" strokeWidth={3} dot={{r:5,fill:'#2563eb',stroke:'#fff',strokeWidth:2}} activeDot={{r:8}} connectNulls={false}/>
+                  <Line isAnimationActive={false} yAxisId="pct" dataKey="accuracy" name="Accuracy %" stroke="#10b981" strokeWidth={3} dot={{r:4,fill:'#10b981',stroke:'#fff',strokeWidth:2}} activeDot={{r:7}} connectNulls={false}/>
+                  {history.some(r=>r.percent!==null)&&<Line isAnimationActive={false} yAxisId="pct" dataKey="percent" name="Marks %" stroke="#8b5cf6" strokeWidth={2} strokeDasharray="5 4" dot={{r:4}} connectNulls={false}/>}
                 </LineChart>
               </ResponsiveContainer>
             </div>
