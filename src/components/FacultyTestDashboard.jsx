@@ -1,3 +1,4 @@
+import { facultyAbsences } from '../services/facultyAbsences';
 import FacultyAbsenceList from './FacultyAbsenceList';
 import AddTraineeFaculty from './AddTraineeFaculty';
 import { createPortal } from 'react-dom';
@@ -36,6 +37,36 @@ const newestFacultyTests = records => {
     testOrder(b.test)-testOrder(a.test) ||
     b.test.localeCompare(a.test,undefined,{numeric:true}));
 };
+
+function downloadFacultyPerformance(rows, profiles, year, centre) {
+  const scoped = rows.filter(r => year === 'ALL' || r.year === year);
+  const data = [['Academic year','Test','Trainee faculty','Subject','Centre/project','Status','Marks','Max marks','Score %','Attempted','Correct','Accuracy %','Qualification']];
+  const percent = value => Number.isFinite(value) ? {t:'n', v:value, z:'0.0%'} : null;
+  for (const item of newestFacultyTests(scoped)) {
+    const results = scoped.filter(r => r.year === item.year && r.test === item.test &&
+      (centre === 'ALL' || r.centres.includes(centre)));
+    const fields = r => [item.year,item.test,r.name,r.subject,r.centres.join(', ')];
+    for (const r of results.sort((a,b) => a.name.localeCompare(b.name))) {
+      if (['LEAVE','MEDICAL LEAVE'].includes(r.status)) {
+        data.push([...fields(r),r.status]);
+      } else if (r.status === 'APPEARED' && [r.marks,r.attempted,r.correct].some(Number.isFinite)) {
+        data.push([...fields(r),'Appeared',r.marks,r.maxMarks,
+          percent(r.maxMarks > 0 && Number.isFinite(r.marks) ? r.marks/r.maxMarks : null),
+          r.attempted,r.correct,percent(Number.isFinite(r.accuracy) ? r.accuracy/100 : null),r.qualification]);
+      }
+    }
+    for (const r of facultyAbsences(scoped, profiles, item.year, item.test, centre) || []) {
+      data.push([...fields(r),'Absent']);
+    }
+  }
+  if (data.length === 1) throw new Error('No trainee faculty data for this year and centre.');
+  const wb = XLSX.utils.book_new();
+  const sheet = XLSX.utils.aoa_to_sheet(data);
+  sheet['!cols'] = [17,15,32,20,26,19,11,13,12,13,12,14,20].map(wch => ({wch}));
+  sheet['!autofilter'] = {ref:sheet['!ref']};
+  XLSX.utils.book_append_sheet(wb,sheet,'All Tests');
+  XLSX.writeFile(wb,`Trainee-Faculty-All-Tests-${year}-${centre.replace(/[^a-z0-9_-]/gi,'_')}.xlsx`);
+}
 
 // Marks-only uploads may omit profile details; use the latest populated value in this faculty's filtered history.
 const latestProfileValue = (history, key) => {
@@ -254,7 +285,15 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
       </div>}
     </section>}
     {!uploadOnly && (loading ? <p role="status">Loading trainee faculty results…</p> : !rows.length ? <section className="card">No trainee faculty test results uploaded yet.{isAdmin?' Upload the consolidated workbook above.':''}</section> : <>
-      <section className="card" style={{display:'flex',gap:12,flexWrap:'wrap'}}>{[['Year',year,setYear,options('year')],['Test',test,setTest,options('test')],['Centre/project',centre,setCentre,options('centres')]].map(([label,value,set,opts])=><label key={label}>{label}<select className="input select" value={value} onChange={e=>set(e.target.value)}><option value="ALL">All</option>{opts.map(v=><option key={v}>{v}</option>)}</select></label>)}</section>
+      <section className="card" style={{display:'flex',gap:12,flexWrap:'wrap'}}>{[['Year',year,setYear,options('year')],['Test',test,setTest,options('test')],['Centre/project',centre,setCentre,options('centres')]].map(([label,value,set,opts])=><label key={label}>{label}<select className="input select" value={value} onChange={e=>set(e.target.value)}><option value="ALL">All</option>{opts.map(v=><option key={v}>{v}</option>)}</select></label>)}
+        <button type="button" className="btn btn-primary" style={{marginLeft:'auto',alignSelf:'flex-end'}}
+          disabled={loading || !rows.length}
+          title="All tests for the selected year and centre/project"
+          onClick={() => {
+            try { downloadFacultyPerformance(rows, profiles, year, centre); }
+            catch (e) { setError(e.message); }
+          }}>Download All Test Performance (Excel)</button>
+      </section>
       <FacultyAbsenceList rows={rows} profiles={profiles} year={year} test={test} centre={centre} />
       <FacultyManagementCharts rows={filtered} canRank={canRank} onSelect={openFacultyDetails}/>
       {detailsOpen && createPortal(<>
