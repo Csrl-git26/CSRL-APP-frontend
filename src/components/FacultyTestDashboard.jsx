@@ -38,7 +38,27 @@ const newestFacultyTests = records => {
     b.test.localeCompare(a.test,undefined,{numeric:true}));
 };
 
-async function saveIndividualReport(chart, history, centres, year) {
+function individualTestRows(history, rows, profiles, year, centre, email) {
+  const norm = value => String(value || '').trim().toUpperCase();
+  const key = r => JSON.stringify([r.year,norm(r.test).replace(/[^A-Z0-9]/g,''),norm(r.subject)]);
+  const entries = new Map(history.map(r => [key(r),r]));
+  const tests = newestFacultyTests(rows.filter(r => year === 'ALL' || r.year === year));
+  for (const {year:academicYear,test} of tests) {
+    const absent = facultyAbsences(rows,profiles,academicYear,test,centre) || [];
+    for (const person of absent) {
+      if (norm(person.email) !== norm(email)) continue;
+      const row = {year:academicYear,test,subject:person.subject,status:'ABSENT',
+        label:year === 'ALL' ? test+' / '+academicYear : test};
+      const existing = entries.get(key(row));
+      if (existing && (['LEAVE','MEDICAL LEAVE'].includes(existing.status) ||
+        (existing.status === 'APPEARED' && [existing.marks,existing.attempted,existing.correct].some(Number.isFinite)))) continue;
+      entries.set(key(row),row);
+    }
+  }
+  return [...entries.values()].sort(compareFacultyTests);
+}
+
+async function saveIndividualReport(chart, history, centres, year, testRows) {
   const svg = chart?.querySelector('.recharts-cartesian-grid')?.ownerSVGElement;
   if (!svg || !svg.clientWidth || !svg.clientHeight) throw new Error('Chart not ready');
   // Copy the entire plot, including the portion outside the horizontal scroll area.
@@ -58,7 +78,7 @@ async function saveIndividualReport(chart, history, centres, year) {
   canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
 
   const { jsPDF } = await import('jspdf');
-  const pageHeight = Math.max(820, 546 + history.length*19);
+  const pageHeight = Math.max(820, 546 + testRows.length*19);
   const pdf = new jsPDF({orientation:pageHeight > 842 ? 'portrait' : 'landscape',unit:'pt',format:[842,pageHeight],compress:true});
   const last = history[history.length-1];
   const marks = history.map(r=>r.marks).filter(Number.isFinite);
@@ -95,8 +115,10 @@ async function saveIndividualReport(chart, history, centres, year) {
   pdf.setFillColor('#103568').rect(30,498,782,25,'F');
   columns.forEach((v,i)=>text(v,positions[i],515,11,'#ffffff',positions[i+1]-10-positions[i]));
   const pct = v => Number.isFinite(v) ? v.toFixed(1)+'%' : '-';
-  const height = Math.min(31,(pageHeight-545)/history.length);
-  history.forEach((r,index)=>{
+  const height = Math.min(31,(pageHeight-545)/testRows.length);
+  const absences = testRows.filter(r=>['ABSENT','MISSING'].includes(r.status));
+  if (absences.length) text('Absent ('+absences.length+'): '+absences.map(r=>r.label).join(', '),232,486,11,'#ad4509',575);
+  testRows.forEach((r,index)=>{
     const top = 523+height*index;
     pdf.setFillColor(index%2 ? '#ffffff' : '#eff6ff').rect(30,top,782,height,'F');
     const appeared = r.status === 'APPEARED';
@@ -447,7 +469,7 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
           <button type="button" className="btn btn-primary" disabled={!history.length || savingReport}
             onClick={async () => {
               setSavingReport(true);
-              try { await saveIndividualReport(chartRef.current, history, facultyCentres, year); }
+              try { await saveIndividualReport(chartRef.current, history, facultyCentres, year, individualTestRows(history, rows, profiles, year, centre, chosen)); }
               catch { window.alert('Could not create the PDF. Wait for the graph to load and try again.'); }
               finally { setSavingReport(false); }
             }}>{savingReport ? 'Preparing PDF...' : 'Download Selected Faculty PDF'}</button>
