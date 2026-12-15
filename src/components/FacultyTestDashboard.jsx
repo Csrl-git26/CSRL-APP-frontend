@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import FacultyManagementCharts from './FacultyManagementCharts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx/xlsx.mjs';
-import { ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, Legend } from 'recharts';
+import { ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line } from 'recharts';
 import { parseFacultyRows } from '../services/facultyImport';
 const API = 'https://csrl-app-backed-1.onrender.com/api/faculty-tests';
 async function request(path = '', body) {
@@ -58,7 +58,12 @@ function individualTestRows(history, rows, profiles, year, centre, email) {
   return [...entries.values()].sort(compareFacultyTests);
 }
 
-async function saveIndividualReport(chart, history, centres, year, testRows) {
+const facultyPlots = [
+  {key:'marks',title:'Marks',color:'#2563eb'},
+  {key:'accuracy',title:'Accuracy %',color:'#059669'}
+];
+
+async function captureFacultyPlot(chart) {
   const svg = chart?.querySelector('.recharts-cartesian-grid')?.ownerSVGElement;
   if (!svg || !svg.clientWidth || !svg.clientHeight) throw new Error('Chart not ready');
   // Copy the entire plot, including the portion outside the horizontal scroll area.
@@ -77,6 +82,12 @@ async function saveIndividualReport(chart, history, centres, year, testRows) {
   canvas.height = image.height*2;
   canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
 
+  return canvas;
+}
+
+async function saveIndividualReport(chart, history, centres, year, testRows) {
+  const plots = await Promise.all(facultyPlots.map(({key}) =>
+    captureFacultyPlot(chart.querySelector('[data-plot="'+key+'"]'))));
   const { jsPDF } = await import('jspdf');
   const pageHeight = Math.max(820, 546 + testRows.length*19);
   const pdf = new jsPDF({orientation:pageHeight > 842 ? 'portrait' : 'landscape',unit:'pt',format:[842,pageHeight],compress:true});
@@ -100,14 +111,12 @@ async function saveIndividualReport(chart, history, centres, year, testRows) {
     text(title,x+15,149,11,'#476281',220);
     text(value,x+15,176,20,'#1d4ed8',220);
   });
-  const w = Math.min(790,244*image.width/image.height);
-  pdf.addImage(canvas,'PNG',(842-w)/2,201,w,244);
-  const legend = [['Marks','#2563eb'],['Accuracy %','#10b981']];
-  if (history.some(r=>r.percent!==null)) legend.push(['Marks %','#8b5cf6']);
-  legend.forEach(([title,color],i)=>{
-    const x=421-legend.length*57+i*114+17;
-    pdf.setFillColor(color).circle(x,453,4,'F');
-    text(title,x+10,457,11,color,100);
+  facultyPlots.forEach(({title,color},i)=>{
+    const x = 30+i*397;
+    text(title,x+8,216,14,color,360);
+    const plot = plots[i];
+    const h = Math.min(242,385*plot.height/plot.width);
+    pdf.addImage(plot,'PNG',x,224,385,h);
   });
   text('Test-wise performance',30,486,14,'#103568',780);
   const columns = ['Test','Marks / Max','Attempted','Correct','Accuracy','Marks %','Result'];
@@ -487,24 +496,26 @@ export default function FacultyTestDashboard({ isAdmin = false, uploadOnly = fal
           <div style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:18}}>
             {[['Tests recorded',history.length],['Best marks',history.some(r=>Number.isFinite(r.marks))?show(Math.max(...history.filter(r=>Number.isFinite(r.marks)).map(r=>r.marks))):'—'],['Latest marks',show(history[history.length-1].marks)]].map(([label,value])=><div key={label} style={{flex:'1 1 150px',padding:'12px 16px',borderRadius:12,background:'rgba(239,246,255,.55)'}}><span style={{fontSize:12,color:'#64748b'}}>{label}</span><strong style={{display:'block',fontSize:24,color:'#1d4ed8',marginTop:4}}>{value}</strong></div>)}
           </div>
-          <div style={{overflowX:'auto',background:'linear-gradient(180deg,rgba(248,251,255,.45),rgba(255,255,255,.3))',borderRadius:14,border:'1px solid #e2e8f0',paddingTop:16}}>
-            <div ref={chartRef} style={{minWidth:Math.max(480,history.length*110)}}>
-              <ResponsiveContainer width="100%" height={380}>
-                <LineChart data={history} margin={{top:20,right:28,bottom:16,left:18}}>
-                  <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#dbe4f0"/>
-                  <XAxis dataKey="label" interval={0} padding={{left:45,right:45}} tick={{fontSize:12,fill:'#475569'}} angle={history.length>5?-30:0} textAnchor={history.length>5?'end':'middle'} height={65} tickMargin={14} axisLine={false} tickLine={false}/>
-                  <YAxis yAxisId="marks" tick={{fontSize:12,fill:'#2563eb'}} axisLine={false} tickLine={false} label={{value:'Marks',angle:-90,position:'insideLeft',fill:'#2563eb',fontSize:12}}/>
-                  <YAxis yAxisId="pct" orientation="right" domain={[0,100]} tick={{fontSize:12,fill:'#64748b'}} axisLine={false} tickLine={false} tickFormatter={v=>v+'%'}/>
-                  <Tooltip contentStyle={{borderRadius:12,border:'1px solid #dbeafe',boxShadow:'0 8px 24px rgba(30,58,138,.12)',fontSize:13}} formatter={(v,name)=>[show(v)+(name.includes('%')?'%':''),name]} labelStyle={{fontWeight:800,color:'#1e3a8a',marginBottom:8}}/>
-                  <Legend iconType="circle" wrapperStyle={{fontSize:13,paddingTop:12}}/>
-                  <Line isAnimationActive={false} yAxisId="marks" dataKey="marks" name="Marks" stroke="#2563eb" strokeWidth={3} dot={{r:5,fill:'#2563eb',stroke:'#fff',strokeWidth:2}} activeDot={{r:8}} connectNulls={false}/>
-                  <Line isAnimationActive={false} yAxisId="pct" dataKey="accuracy" name="Accuracy %" stroke="#10b981" strokeWidth={3} dot={{r:4,fill:'#10b981',stroke:'#fff',strokeWidth:2}} activeDot={{r:7}} connectNulls={false}/>
-                  {history.some(r=>r.percent!==null)&&<Line isAnimationActive={false} yAxisId="pct" dataKey="percent" name="Marks %" stroke="#8b5cf6" strokeWidth={2} strokeDasharray="5 4" dot={{r:4}} connectNulls={false}/>}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
+          <div ref={chartRef} style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:12,minWidth:0}}>
+            {facultyPlots.map(({key,title,color})=>(
+              <section key={key} data-plot={key} style={{minWidth:0,background:'#fff',borderRadius:14,border:'1px solid #e2e8f0',paddingTop:14}}>
+                <h4 style={{color,margin:'0 16px 8px'}}>{title}</h4>
+                <div style={{overflowX:'auto'}}>
+                  <div style={{minWidth:Math.max(320,history.length*(year==='ALL'?92:62))}}>
+                    <ResponsiveContainer width="100%" height={300}>
+                      <LineChart data={history} margin={{top:16,right:22,bottom:6,left:4}}>
+                        <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#dbe4f0"/>
+                        <XAxis dataKey="label" interval={0} padding={{left:26,right:12}} tick={{fontSize:11,fill:'#475569'}} angle={-35} textAnchor="end" height={year==='ALL'?94:60} tickMargin={10} axisLine={false} tickLine={false}/>
+                        <YAxis width={48} domain={key==='accuracy'?[0,100]:[0,'auto']} tickFormatter={v=>key==='accuracy'?v+'%':v} tick={{fontSize:12,fill:color}} axisLine={false} tickLine={false}/>
+                        <Tooltip formatter={v=>[show(v)+(key==='accuracy'?'%':''),title]}/>
+                        <Line isAnimationActive={false} dataKey={key} name={title} stroke={color} strokeWidth={3} dot={{r:5,fill:color,stroke:'#fff',strokeWidth:2}} connectNulls={false}/>
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </section>
+            ))}
           </div>
-          <p style={{fontSize:12,color:'#64748b',marginTop:12}}>Tests follow the trainee faculty test sequence, starting with CMT01. Marks use the left axis; percentages use the right. Accuracy = correct ÷ attempted. Marks % is shown when maximum marks are available.</p>
         </> : <p style={{padding:24,color:'#64748b'}}>No test history available for this selection.</p>}
       </dialog></>, document.body)}
     </>)}
