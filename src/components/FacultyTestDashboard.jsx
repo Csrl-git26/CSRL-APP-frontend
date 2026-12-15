@@ -58,6 +58,10 @@ function individualTestRows(history, rows, profiles, year, centre, email) {
   return [...entries.values()].sort(compareFacultyTests);
 }
 
+const facultyPdfMax = test => /^CAT(?:\d|$)/.test(String(test).toUpperCase().replace(/[^A-Z0-9]/g,'')) ? 120 : 100;
+const facultyPdfPercent = r => r.status === 'APPEARED' && Number.isFinite(r.marks)
+  ? 100*r.marks/facultyPdfMax(r.test) : null;
+
 const facultyPlots = [
   {key:'marks',title:'Marks',color:'#2563eb'},
   {key:'accuracy',title:'Accuracy %',color:'#059669'}
@@ -132,8 +136,8 @@ async function saveIndividualReport(chart, history, centres, year, testRows) {
     pdf.setFillColor(index%2 ? '#ffffff' : '#eff6ff').rect(30,top,782,height,'F');
     const appeared = r.status === 'APPEARED';
     const status = appeared ? r.qualification || 'Appeared' : ['LEAVE','MEDICAL LEAVE'].includes(r.status) ? r.status : 'Absent';
-    const values = [r.label,appeared ? (r.marks ?? '-')+' / '+(r.maxMarks ?? '-') : '-',
-      appeared ? r.attempted : '-',appeared ? r.correct : '-',pct(r.accuracy),pct(r.percent),status];
+    const values = [r.label,(appeared ? r.marks ?? '-' : '-')+' / '+facultyPdfMax(r.test),
+      appeared ? r.attempted : '-',appeared ? r.correct : '-',pct(r.accuracy),pct(facultyPdfPercent(r)),status];
     values.forEach((v,i)=>{
       pdf.setFont('helvetica',i===0 || i===6 ? 'bold' : 'normal');
       text(v,positions[i],top+height/2+4,11,i===6 && (!appeared || status==='NOT QUALIFIED') ? '#ad4509' : '#103568',positions[i+1]-positions[i]-10);
@@ -163,7 +167,7 @@ async function downloadFacultyPerformance(rows, profiles, year, centre) {
     doc.text(String(value ?? '-'),x,y);
   };
   const box = (x,y,w,h,color) => doc.setFillColor(color).rect(x,y,w,h,'F');
-  const score = r => r.maxMarks > 0 && Number.isFinite(r.marks) ? 100*r.marks/r.maxMarks : null;
+  const score = facultyPdfPercent;
   const mean = values => {
     const nums = values.filter(Number.isFinite);
     return nums.length ? nums.reduce((a,b)=>a+b,0)/nums.length : null;
@@ -217,7 +221,7 @@ async function downloadFacultyPerformance(rows, profiles, year, centre) {
       cells.forEach((lines,i) => lines.forEach((line,j) =>
         label(line,[34,191,284,727][i],baseline+11*j,9,i===3 && !present ? '#ac4609' : navy)));
       if (present) {
-        label((r.marks ?? '-')+' / '+(r.maxMarks ?? '-'),354,baseline,9);
+        label((r.marks ?? '-')+' / '+facultyPdfMax(t.test),354,baseline,9);
         label(r.attempted,431,baseline,9);
         label(r.correct,465,baseline,9);
         bar(score(r),514,baseline,51,blue);
