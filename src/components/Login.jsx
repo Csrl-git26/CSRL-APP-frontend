@@ -102,6 +102,24 @@ export default function Login() {
         overflow: 'hidden',
       }}>
 
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12,
+          padding: '11px 12px', textAlign: 'center', color: '#fffaf0',
+          background: 'linear-gradient(105deg, #831332, #b51c38 50%, #831332)',
+          borderBottom: '2px solid #f4ce80',
+        }}>
+          <span aria-hidden="true" style={{ fontSize: 32, lineHeight: 1 }}>🎁</span>
+          <div>
+            <div style={{ font: 'bold clamp(19px, 5vw, 24px)/1.15 Georgia, serif' }}>
+              Merry Christmas
+            </div>
+            <div style={{ color: '#ffdf9a', fontSize: 11, fontWeight: 700, letterSpacing: 2, marginTop: 3 }}>
+              <span aria-hidden="true">✦ </span>FROM CSRL<span aria-hidden="true"> ✦</span>
+            </div>
+          </div>
+          <span aria-hidden="true" style={{ fontSize: 32, lineHeight: 1 }}>🎄</span>
+        </div>
+
         {/* Header band */}
         <div style={{
           background: 'linear-gradient(135deg,#0d3575,#1a4fa0)',
