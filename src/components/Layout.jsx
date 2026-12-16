@@ -144,6 +144,19 @@ export default function Layout() {
               </button>
             )
           )}
+          {auth?.role === 'CENTRE' && (
+            <a
+              className="nav-item"
+              href="https://docs.google.com/forms/d/1SP6S7NqHwHh-GTmzFBPXRqXY93qPyXvBmiLDNaLIwJ4/viewform"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ textDecoration: 'none' }}
+              aria-label="EMBIBE Feedback (opens in a new tab)"
+            >
+              <FileText size={15} aria-hidden="true" />
+              EMBIBE Feedback ↗
+            </a>
+          )}
         </nav>
 
         {/* Logout — pinned below scrollable nav */}
