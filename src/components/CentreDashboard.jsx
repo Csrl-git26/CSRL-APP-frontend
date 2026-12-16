@@ -1465,6 +1465,18 @@ export default function CentreDashboard({ adminViewCenterCode, adminTestKey, adm
                   {label}
                 </button>
               ))}
+              {auth?.role === 'CENTRE' && (
+                <a
+                  className="tab"
+                  href="https://docs.google.com/forms/d/1SP6S7NqHwHh-GTmzFBPXRqXY93qPyXvBmiLDNaLIwJ4/viewform"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ textDecoration: 'none', whiteSpace: 'nowrap' }}
+                  aria-label="EMBIBE Feedback (opens in a new tab)"
+                >
+                  EMBIBE Feedback ↗
+                </a>
+              )}
             </div>
           </div>
         )}
