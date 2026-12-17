@@ -478,10 +478,7 @@ export default function AdminDashboard() {
 
   const [data,            setData]            = useState(null);
   const [overview,        setOverview]        = useState(null);
-  const [topRanked,       setTopRanked]       = useState([]);
-  const [leaderboardTopRanked, setLeaderboardTopRanked] = useState([]);
-  const [leaderboardBottomRanked, setLeaderboardBottomRanked] = useState([]);
-  const [bottomRanked,    setBottomRanked]    = useState([]);
+  const [leaderboardRanks, setLeaderboardRanks] = useState(null);
   const [centreBoard,     setCentreBoard]     = useState([]);
   const [selectedTrendCentre, setSelectedTrendCentre] = useState('');
   const [trendChartData, setTrendChartData] = useState([]);
@@ -580,21 +577,6 @@ export default function AdminDashboard() {
     fetchOverview(null, null, globalStream).then(setOverview).catch(() => null);
   }, [refreshTrigger, globalStream]);
 
-  // ── Reload backend analytics when test key changes or data refreshes ──
-
-  useEffect(() => {
-    if (!selectedTestKey) return;
-    const combinedKey = selectedSubject === 'Total' ? selectedTestKey : `${selectedTestKey}_${selectedSubject}`;
-    Promise.all([
-      fetchRankings(null, { testKey: combinedKey, limit: 15, order: 'desc', stream: globalStream }).catch(() => ({ ranked: [] })),
-      fetchRankings(null, { testKey: combinedKey, limit: 15, order: 'asc', stream: globalStream }).catch(() => ({ ranked: [] })),
-    ]).then(([top, bottom]) => {
-      setTopRanked(top.ranked    || []);
-      setBottomRanked(bottom.ranked || []);
-    });
-  }, [selectedTestKey, selectedSubject, refreshTrigger, globalStream]);
-
-
   // Sync selectedTestKey to leaderboard default
   useEffect(() => {
 
@@ -603,26 +585,6 @@ export default function AdminDashboard() {
     }
   }, [selectedTestKey]);
 
-  // Separate effect for Leaderboard
-  useEffect(() => {
-    if (selectedLeaderboardTestKeys.length === 0) return;
-    const baseKeys = activeLeaderboardKeys.join(',');
-    const combinedKey = (selectedSubject === 'Total' || selectedSubject === 'Qualification')
-       ? baseKeys 
-       : activeLeaderboardKeys.map(k => `${k}_${selectedSubject}`).join(',');
-
-    fetchCentreLeaderboard(null, combinedKey, globalStream)
-      .then(board => setCentreBoard(Array.isArray(board) ? board : []))
-      .catch(() => setCentreBoard([]));
-      
-    Promise.all([
-      fetchRankings(null, { testKey: combinedKey, limit: 15, order: 'desc', stream: globalStream }).catch(() => ({ ranked: [] })),
-      fetchRankings(null, { testKey: combinedKey, limit: 15, order: 'asc',  stream: globalStream }).catch(() => ({ ranked: [] })),
-    ]).then(([top, bottom]) => {
-      setLeaderboardTopRanked(top.ranked || []);
-      setLeaderboardBottomRanked(bottom.ranked || []);
-    });
-  }, [selectedLeaderboardTestKeys, selectedSubject, refreshTrigger, globalStream]);
 
 
 
@@ -702,6 +664,30 @@ export default function AdminDashboard() {
     const fallback = streamTestOptions.filter(o => o !== 'ALL_FMT')[0] || streamTestOptions[0];
     return fallback ? [fallback] : [];
   }, [selectedLeaderboardTestKeys, streamTestOptions]);
+
+  const leaderboardTest = activeLeaderboardKeys[0] || '';
+  const rankingKey = (selectedSubject === 'Total' || selectedSubject === 'Qualification')
+    ? leaderboardTest : `${leaderboardTest}_${selectedSubject}`;
+  const rankingScope = JSON.stringify([globalStream, branch, rankingKey]);
+  const currentRanks = leaderboardRanks?.scope === rankingScope ? leaderboardRanks : null;
+  const leaderboardTopRanked = currentRanks?.top || [];
+  const leaderboardBottomRanked = currentRanks?.bottom || [];
+
+  useEffect(() => {
+    if (!leaderboardTest) return;
+    let cancelled = false;
+    fetchCentreLeaderboard(null, rankingKey, globalStream)
+      .then(board => { if (!cancelled) setCentreBoard(Array.isArray(board) ? board : []); })
+      .catch(() => { if (!cancelled) setCentreBoard([]); });
+
+    const ranks = order => fetchRankings(null, {
+      testKey: rankingKey, limit: 15, order, stream: globalStream,
+    }).catch(() => ({ ranked: [] }));
+    Promise.all([ranks('desc'), ranks('asc')]).then(([top, bottom]) => {
+      if (!cancelled) setLeaderboardRanks({ scope: rankingScope, top: top.ranked || [], bottom: bottom.ranked || [] });
+    });
+    return () => { cancelled = true; };
+  }, [leaderboardTest, rankingKey, rankingScope, globalStream, refreshTrigger]);
 
   // Dashboard analytics must use the same test selection as its leaderboard.
   const insightsTestKey = activePage === 'leaderboard' ? activeLeaderboardKeys.join(',') : selectedTestKey;
@@ -1545,7 +1531,7 @@ export default function AdminDashboard() {
               <div>Upload {globalStream} student profiles and test scores to see analytics for this stream.</div>
             </div>
           ) : (
-          <InsightsDashboard key={activeLeaderboardKeys.join(',') + globalStream} testInsights={testInsights} data={{ ...data, profiles: (data?.profiles || []).filter(p => (p.stream || 'JEE') === globalStream) }} overview={overview} topRanked={leaderboardTopRanked} bottomRanked={leaderboardBottomRanked} centreBoard={centreBoard} selectedTestKey={activeLeaderboardKeys.length > 1 ? 'Multiple Tests' : (activeLeaderboardKeys[0] || selectedTestKey)} onViewStudent={setViewingStudentId} onViewCentre={(code) => { setPreviousPage(activePage); setFilterCenter(code); setActivePage('centre-overview'); }} onActiveCentresClick={() => setShowGraphsModal(true)} onTotalStudentsClick={() => { setPreviousPage(activePage); setActivePage('ranking'); }} onStudentRankingClick={(type) => setShowStudentRankingModal(type)} testOptions={streamTestOptions} onTestKeyChange={(val) => { setSelectedTestKey(val); setSelectedLeaderboardTestKeys([val]); }} stream={globalStream} branch={branch} />
+          <InsightsDashboard key={activeLeaderboardKeys.join(',') + globalStream} testInsights={testInsights} data={{ ...data, profiles: (data?.profiles || []).filter(p => (p.stream || 'JEE') === globalStream) }} overview={overview} topRanked={leaderboardTopRanked} bottomRanked={leaderboardBottomRanked} centreBoard={centreBoard} selectedTestKey={leaderboardTest} onViewStudent={setViewingStudentId} onViewCentre={(code) => { setPreviousPage(activePage); setFilterCenter(code); setActivePage('centre-overview'); }} onActiveCentresClick={() => setShowGraphsModal(true)} onTotalStudentsClick={() => { setPreviousPage(activePage); setActivePage('ranking'); }} onStudentRankingClick={(type) => setShowStudentRankingModal(type)} testOptions={streamTestOptions} onTestKeyChange={(val) => { setSelectedTestKey(val); setSelectedLeaderboardTestKeys([val]); }} stream={globalStream} branch={branch} />
           )}
         </div>
         {showGraphsModal && (
@@ -1862,7 +1848,7 @@ export default function AdminDashboard() {
   const Top30Section = () => (
     <div className="card">
       <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <TrendingUp size={15} aria-hidden="true" />Top 15 — {selectedTestKey}
+        <TrendingUp size={15} aria-hidden="true" />Top 15 — {leaderboardTest}
       </div>
       <div className="table-wrap">
       <table className="table table-compact">
@@ -1874,13 +1860,13 @@ export default function AdminDashboard() {
               return <th key={s} title={s}>{abbr}</th>;
             })}
             <th>Total</th>
-            {streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).map(t => <th key={t} style={{fontSize: 10}} title={t + ' Rank'}>{t} Rank</th>)}
+            {streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== leaderboardTest).map(t => <th key={t} style={{fontSize: 10}} title={t + ' Rank'}>{t} Rank</th>)}
           </tr>
         </thead>
         <tbody>
-          {topRanked.map((m) => {
+          {leaderboardTopRanked.map((m) => {
             const profile   = profileByRoll.get(m.roll);
-            const flatM = flatMarks.find(f => f.roll === m.roll && f.test === selectedTestKey) || { subjects: {} };
+            const flatM = flatMarks.find(f => f.roll === m.roll && f.test === leaderboardTest) || { subjects: {} };
             const photoUrl = profile?.['STUDENT PHOTO URL'] ? resolveStudentPhotoUrl(profile['STUDENT PHOTO URL'], 'fallback') : null;
             const rankColor = m.rank === 1 ? '#d97706' : m.rank === 2 ? '#6b7280' : m.rank === 3 ? '#c2410c' : 'inherit';
             return (
@@ -1911,7 +1897,7 @@ export default function AdminDashboard() {
                 {rankingSubjects.map((sub) => {
                   let val = flatM.subjects[sub];
                   if (val === undefined && m.rawScores) {
-                    val = m.rawScores[`${selectedTestKey}_${sub}`];
+                    val = m.rawScores[`${leaderboardTest}_${sub}`];
                     if (val === undefined) {
                       val = m.rawScores[sub];
                     }
@@ -1923,12 +1909,12 @@ export default function AdminDashboard() {
                   );
                 })}
                 <td><strong style={{ fontSize: 13, color: '#1a4fa0' }}>{formatRankingMarks(m.marks)}</strong></td>
-                {streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).map(t => <td key={t} style={{ color: 'var(--gray-400)', fontSize: 11, textAlign: 'center' }}>{m.fmtRanks?.[t] || 'Absent'}</td>)}
+                {streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== leaderboardTest).map(t => <td key={t} style={{ color: 'var(--gray-400)', fontSize: 11, textAlign: 'center' }}>{m.fmtRanks?.[t] || 'Absent'}</td>)}
               </tr>
             );
           })}
-          {!topRanked.length && (
-            <tr><td colSpan={rankingSubjects.length + 6 + streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).length} style={{ textAlign: 'center', padding: 24, color: 'var(--gray-400)' }}>No data for {selectedTestKey}.</td></tr>
+          {!leaderboardTopRanked.length && (
+            <tr><td colSpan={rankingSubjects.length + 6 + streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== leaderboardTest).length} style={{ textAlign: 'center', padding: 24, color: 'var(--gray-400)' }}>No data for {leaderboardTest}.</td></tr>
           )}
         </tbody>
       </table>
@@ -1939,7 +1925,7 @@ export default function AdminDashboard() {
   const Bottom30Section = () => (
     <div className="card">
       <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <TrendingDown size={15} aria-hidden="true" />Bottom 15 — {selectedTestKey}
+        <TrendingDown size={15} aria-hidden="true" />Bottom 15 — {leaderboardTest}
       </div>
       <div className="table-wrap">
       <table className="table table-compact">
@@ -1951,13 +1937,13 @@ export default function AdminDashboard() {
               return <th key={s} title={s}>{abbr}</th>;
             })}
             <th>Total</th>
-            {streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).map(t => <th key={t} style={{fontSize: 10}} title={t + ' Rank'}>{t} Rank</th>)}
+            {streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== leaderboardTest).map(t => <th key={t} style={{fontSize: 10}} title={t + ' Rank'}>{t} Rank</th>)}
           </tr>
         </thead>
         <tbody>
-          {bottomRanked.map((m) => {
+          {leaderboardBottomRanked.map((m) => {
             const profile = profileByRoll.get(m.roll);
-            const flatM = flatMarks.find(f => f.roll === m.roll && f.test === selectedTestKey) || { subjects: {} };
+            const flatM = flatMarks.find(f => f.roll === m.roll && f.test === leaderboardTest) || { subjects: {} };
             const photoUrl = profile?.['STUDENT PHOTO URL'] ? resolveStudentPhotoUrl(profile['STUDENT PHOTO URL'], 'fallback') : null;
             return (
             <tr key={m.roll} style={{ cursor: 'pointer' }} onClick={() => setViewingStudentId(m.roll)}>
@@ -1987,7 +1973,7 @@ export default function AdminDashboard() {
               {rankingSubjects.map((sub) => {
                 let val = flatM.subjects[sub];
                 if (val === undefined && m.rawScores) {
-                  val = m.rawScores[`${selectedTestKey}_${sub}`];
+                  val = m.rawScores[`${leaderboardTest}_${sub}`];
                   if (val === undefined) {
                     val = m.rawScores[sub];
                   }
@@ -1999,11 +1985,11 @@ export default function AdminDashboard() {
                 );
               })}
               <td><strong style={{ fontSize: 13, color: 'var(--red)' }}>{formatRankingMarks(m.marks)}</strong></td>
-                {streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).map(t => <td key={t} style={{ color: 'var(--gray-400)', fontSize: 11, textAlign: 'center' }}>{m.fmtRanks?.[t] || 'Absent'}</td>)}
+                {streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== leaderboardTest).map(t => <td key={t} style={{ color: 'var(--gray-400)', fontSize: 11, textAlign: 'center' }}>{m.fmtRanks?.[t] || 'Absent'}</td>)}
             </tr>
           )})}
-          {!bottomRanked.length && (
-            <tr><td colSpan={rankingSubjects.length + 6 + streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== selectedTestKey).length} style={{ textAlign: 'center', padding: 24, color: 'var(--gray-400)' }}>No data for {selectedTestKey}.</td></tr>
+          {!leaderboardBottomRanked.length && (
+            <tr><td colSpan={rankingSubjects.length + 6 + streamTestOptions.filter(o => String(o) !== 'ALL_FMT' && String(o) !== leaderboardTest).length} style={{ textAlign: 'center', padding: 24, color: 'var(--gray-400)' }}>No data for {leaderboardTest}.</td></tr>
           )}
         </tbody>
       </table>
@@ -2373,7 +2359,8 @@ export default function AdminDashboard() {
               <span style={{ fontSize: 22, lineHeight: 1, fontWeight: 400, color: '#64748b' }}>×</span>
             </div>
             <div style={{ flex: 1, overflowY: 'auto', paddingRight: 10, marginTop: 10, paddingBottom: 20 }}>
-               {showStudentRankingModal === 'top' ? <Top30Section /> : <Bottom30Section />}
+               {!currentRanks ? <div role="status">Loading rankings…</div> :
+                 showStudentRankingModal === 'top' ? <Top30Section /> : <Bottom30Section />}
             </div>
           </div>
         </div>
