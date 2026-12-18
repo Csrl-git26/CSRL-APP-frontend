@@ -30,7 +30,7 @@ export default function TestRecordsTable({ chartData, streamCfg, stream, isCentr
               </th>
               <th>
                 <div>{stream === 'NEET' ? 'MBBS expected Admission' : 'Qualification'}</div>
-                <div style={{ fontSize: 10, color: 'var(--gray-400)', fontWeight: 'normal', marginTop: 2 }}>Status</div>
+                <div style={{ fontSize: 10, color: 'var(--gray-400)', fontWeight: 'normal', marginTop: 2 }}>{isCentre ? (stream === 'NEET' ? 'MBBS / Appeared' : 'Qualified / Appeared') : 'Status'}</div>
               </th>
             </tr>
           </thead>
@@ -58,6 +58,8 @@ export default function TestRecordsTable({ chartData, streamCfg, stream, isCentr
                   qualText = (
                     <span className="badge badge-success" style={{ background: '#f3e8ff', color: '#6b21a8', border: '1px solid #d8b4fe' }}>
                       {formatOneDecimal(row.qualRate)}% {isNeet ? 'MBBS' : 'Qualified'}
+                      {row.qualificationCounts?.qualified != null && row.qualificationCounts.appeared > 0 &&
+                        ` (${row.qualificationCounts.qualified} / ${row.qualificationCounts.appeared})`}
                     </span>
                   );
                 }
