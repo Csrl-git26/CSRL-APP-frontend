@@ -4,6 +4,52 @@ import { GraduationCap, Building2, ShieldCheck, LogIn, AlertCircle, FileText } f
 import { CENTERS } from '../config/centers';
 import { useAuth } from '../context/AuthContext';
 
+function BirthdayGift({ color, angle }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 100 105" width="100%" style={{ transform: 'rotate('+angle+'deg)', filter: 'drop-shadow(0 6px 5px #05072766)' }}>
+      <rect x="10" y="41" width="80" height="59" rx="6" fill={color}/>
+      <path d="M10 43H90V55H10Z M74 55H90V94Q90 100 84 100H74Z" fill="#14093d" opacity=".22"/>
+      <path d="M50 33C-8 25 25 -23 50 33C75 -23 108 25 50 33Z" stroke="#ffc354" strokeWidth="8" fill="none"/>
+      <path d="M50 32C-8 24 25 -24 50 32C75 -24 108 24 50 32Z" stroke="#fff0a5" strokeWidth="2" fill="none"/>
+      <rect x="4" y="31" width="92" height="19" rx="4" fill={color}/>
+      <path d="M40 31H60V100H40Z" fill="#ffbd3b"/>
+      <path d="M43 31H50V100H43Z" fill="#ffe690"/>
+      <path d="M8 34H92M14 57V93" fill="none" stroke="white" opacity=".35" strokeWidth="3"/>
+      <path d="M26 62l2 7 6 2-6 2-2 7-2-7-6-2 6-2Z M72 76l2 6 5 2-5 2-2 6-2-6-5-2 5-2Z" fill="#fff5be"/>
+    </svg>
+  );
+}
+
+function BirthdayLights() {
+  return (
+    <div aria-hidden="true" style={{position:'absolute', inset:0, overflow:'hidden', pointerEvents:'none'}}>
+      <style>{`
+        .birthday-wire{position:absolute;top:-10px;left:-2%;width:104%;display:flex}
+        .birthday-wire div{position:relative;width:25%;height:clamp(44px,8vw,112px);border-bottom:2px solid #dea755;border-radius:0 0 50% 50%}
+        .birthday-wire i{position:absolute;width:10px;height:14px;background:#fffad4;border-radius:50%;box-shadow:0 0 7px 3px #ffc654,0 0 22px 7px #ffa90080}
+        @keyframes birthdayShine{from{opacity:.42}to{opacity:1}}
+        @media(prefers-reduced-motion:no-preference){.birthday-wire i,.birthday-spark{animation:birthdayShine 1.8s ease-in-out infinite alternate}}
+        @media(max-width:700px){.birthday-wire div{width:50%}.birthday-wire div:nth-child(n+3){display:none}}
+      `}</style>
+      <div className="birthday-wire">
+        {[0,1,2,3].map(n=><div key={n}>
+          {Array.from({length:10},(_,i)=>{
+            const x=(i+.5)/10;
+            return <i key={i} style={{left:x*100+'%',top:(50+50*Math.sqrt(1-(2*x-1)**2))+'%',transform:'translateX(-50%)',animationDelay:-i*.67+'s'}}/>;
+          })}
+        </div>)}
+      </div>
+      {Array.from({length:84},(_,i)=>(
+        <span key={i} className="birthday-spark" style={{
+          position:'absolute',left:(i*37%101)+'%',top:(i*i*7+i*13)%103+'%',
+          color:['#ffe493','#ff899d','#81edff','#dfabff'][i%4],
+          fontSize:10+i%15, transform:'rotate('+i*47+'deg)',animationDelay:-i*.43+'s'
+        }}>{i%3===0?'✦':i%3===1?'•':'▰'}</span>
+      ))}
+    </div>
+  );
+}
+
 const ROLES = [
   { key: 'student', Icon: GraduationCap, label: 'Student' },
   { key: 'centre',  Icon: Building2,      label: 'Centre'  },
@@ -87,13 +133,16 @@ export default function Login() {
   return (
     <div style={{
       minHeight: '100dvh',
-      background: 'linear-gradient(135deg,#0d3575 0%,#1a4fa0 60%,#1565c0 100%)',
+      position: 'relative',
+      background: 'radial-gradient(ellipse at 50% 75%,#6551ad,#163a80 54%,#080f35)',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
       padding: 'max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))',
     }}>
+      <BirthdayLights />
       <div style={{
+        position: 'relative', border: '1px solid #ffda82',
         background: 'transparent',
         borderRadius: 16,
         boxShadow: '0 20px 60px rgba(0,0,0,.3)',
@@ -104,18 +153,27 @@ export default function Login() {
 
         {/* Header band */}
         <div style={{
-          background: 'linear-gradient(135deg,#0d3575,#1a4fa0)',
-          padding: '28px 24px 20px',
+          background: 'linear-gradient(160deg,#36246b,#0b2864 70%,#123f85)',
+          padding: '16px 12px',
           textAlign: 'center',
         }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
-            <div style={{ width: 140, height: 140, borderRadius: '50%', backgroundColor: '#fff', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: 96, height: 96, borderRadius: '50%', backgroundColor: '#fff', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <img src="/logo_new.jpg" alt="CSRL logo" style={{ width: '100%', height: '100%', objectFit: 'contain', transform: 'scale(1.15) translateY(-6px)' }} />
           </div>
           </div>
           <p style={{ color: '#f5a623', fontSize: 20, fontWeight: 'bold', margin: '6px 0 0' }}>
             प्रगति Dashboard CSRL
           </p>
+          <div style={{display:'grid',gridTemplateColumns:'18% 1fr 18%',alignItems:'center',marginTop:14}}>
+            <BirthdayGift color="#fa4168" angle={-10}/>
+            <div>
+              <div style={{color:'#ffde92',fontSize:'clamp(14px,4vw,19px)',fontWeight:600}}>Happy Birthday,</div>
+              <div style={{color:'#fff9e8',font:'italic bold clamp(24px,7vw,38px)/1.2 Georgia,serif',textShadow:'0 2px 12px #ffc86755'}}>Bharali Sir!</div>
+            </div>
+            <BirthdayGift color="#16bcb2" angle={10}/>
+          </div>
+          <div style={{color:'#ffe4a1',fontSize:12,marginTop:8,letterSpacing:1}}>✦ Warm wishes from CSRL ✦</div>
         </div>
 
         <div style={{ background: '#fff' }}>
