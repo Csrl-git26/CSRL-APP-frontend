@@ -20,10 +20,65 @@ function BirthdayGift({ color, angle }) {
   );
 }
 
+function PartyPopper({ right = false, mini = false }) {
+  const id = 'party-' + (mini ? 'mini-' : '') + (right ? 'right' : 'left');
+  const colors = ['#ff5487', '#ffe383', '#63f9ed', '#c09aff', '#ff994b'];
+  return (
+    <svg aria-hidden="true" className={mini ? 'party-mini' : 'party-popper'}
+      style={{[right ? 'right' : 'left']: mini ? '3%' : '1%', transform:right ? 'scaleX(-1)' : undefined}}
+      viewBox="0 0 340 440">
+      <defs>
+        <linearGradient id={id}>
+          <stop stopColor="#cc6814"/><stop offset=".33" stopColor="#fff5b0"/>
+          <stop offset=".65" stopColor="#ffc442"/><stop offset="1" stopColor="#d2690d"/>
+        </linearGradient>
+      </defs>
+      <g fill="none" strokeWidth="7" strokeLinecap="round">
+        <path stroke="#ff6189" d="M125 254C168 149 55 194 85 132S143 155 103 148S29 98 58 59"/>
+        <path stroke="#44ebda" d="M138 266C236 160 242 270 207 249S255 155 306 184"/>
+        <path stroke={`url(#${id})`} d="M131 257C216 205 130 118 199 107S223 167 204 130S264 62 292 88"/>
+      </g>
+      {Array.from({length:32},(_,i)=>{
+        const x = 24+(i*83)%298;
+        const y = 18+(i*47)%207;
+        return <g key={i} transform={`translate(${x} ${y})`}>
+          <g className="party-piece" style={{'--dx':(130-x)+'px','--dy':(262-y)+'px',
+            animationDelay:((right ? -2.6 : -1.2)+i%5*.045)+'s'}} fill={colors[i%5]}>
+            {i%5===0 ? <path d="M0 -15L4 -4L14 0L4 4L0 15L-4 4L-14 0L-4 -4Z"/> :
+              <rect x="-4" y="-8" width="8" height="16" rx="2" transform={`rotate(${i*67})`}/>}
+          </g>
+        </g>;
+      })}
+      <g transform="translate(130 262) rotate(36)">
+        <path d="M-57 0H57L5 179Q0 190 -5 179Z" fill={right?'#00bcb9':'#ed306f'}/>
+        <path d="M-52 18L51 20L43 49L-44 44ZM-35 76L33 82L25 110L-27 104ZM-18 136L16 141L5 179Q0 190 -5 179Z" fill={`url(#${id})`}/>
+        <path d="M-42 9L-25 10L-3 160Z" fill="#fff" opacity=".32"/>
+        <path d="M57 0H33L4 177Z" fill="#471346" opacity=".32"/>
+        <ellipse rx="57" ry="18" fill="#521748" stroke={`url(#${id})`} strokeWidth="7"/>
+        <path d="M-28 0L-43 -42M0 -4L6 -65M24 1L44 -31" stroke="#ffe99c" strokeWidth="6" strokeLinecap="round"/>
+      </g>
+    </svg>
+  );
+}
+
 function BirthdayCelebration() {
   return (
     <div aria-hidden="true" style={{position:'absolute', inset:0, overflow:'hidden', pointerEvents:'none'}}>
       <style>{`
+        .party-popper,.party-mini{position:absolute;pointer-events:none}
+        .party-popper{bottom:4%;width:min(30vw,calc(48vw - 220px),48vh);filter:drop-shadow(0 8px 12px #06082966)}
+        .party-mini{display:none;width:min(25%,78px);bottom:0}
+        @media(max-width:800px){.party-popper{display:none}.party-mini{display:block}}
+        @keyframes partyLaunch{
+          0%,100%{transform:translate(var(--dx),var(--dy)) scale(.1);opacity:0}
+          6%{opacity:1}
+          33%{transform:translate(0,0) rotate(190deg);opacity:1}
+          58%{opacity:1}
+          88%{transform:translate(22px,135px) rotate(460deg);opacity:0}
+        }
+        @media(prefers-reduced-motion:no-preference){
+          .party-piece{animation:partyLaunch 3.8s cubic-bezier(.22,.7,.32,1) infinite}
+        }
         .birthday-burst{position:absolute;width:clamp(115px,19vw,310px);transform:translate(-50%,-50%);overflow:visible}
         .birthday-burst > g{transform-origin:60px 60px}
         @keyframes birthdayBurst{
@@ -36,7 +91,7 @@ function BirthdayCelebration() {
           .birthday-burst > g{animation:birthdayBurst 4.6s ease-out infinite}
         }
       `}</style>
-      {[[15,22,'#ffd267'],[84,30,'#fc7daf'],[12,76,'#6feaff'],[87,81,'#ffca68']].map(([x,y,color],i)=>(
+      {[[15,22,'#ffd267'],[84,30,'#fc7daf']].map(([x,y,color],i)=>(
         <svg key={x} className="birthday-burst" viewBox="0 0 120 120" style={{left:x+'%',top:y+'%'}}>
           <g style={{animationDelay:(-1.15*i-.9)+'s'}}>
             {Array.from({length:24},(_,j)=>(
@@ -49,7 +104,9 @@ function BirthdayCelebration() {
           </g>
         </svg>
       ))}
-      {Array.from({length:84},(_,i)=>(
+      <PartyPopper />
+      <PartyPopper right />
+      {Array.from({length:52},(_,i)=>(
         <span key={i} className="birthday-spark" style={{
           position:'absolute',left:(i*37%101)+'%',top:(i*i*7+i*13)%103+'%',
           color:['#ffe493','#ff899d','#81edff','#dfabff'][i%4],
@@ -167,7 +224,9 @@ export default function Login() {
           padding: '16px 12px',
           textAlign: 'center',
         }}>
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
+          <div style={{ position: 'relative', display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
+            <PartyPopper mini />
+            <PartyPopper mini right />
             <div style={{ width: 96, height: 96, borderRadius: '50%', backgroundColor: '#fff', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <img src="/logo_new.jpg" alt="CSRL logo" style={{ width: '100%', height: '100%', objectFit: 'contain', transform: 'scale(1.15) translateY(-6px)' }} />
           </div>
