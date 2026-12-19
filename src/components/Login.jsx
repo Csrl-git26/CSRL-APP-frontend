@@ -20,25 +20,35 @@ function BirthdayGift({ color, angle }) {
   );
 }
 
-function BirthdayLights() {
+function BirthdayCelebration() {
   return (
     <div aria-hidden="true" style={{position:'absolute', inset:0, overflow:'hidden', pointerEvents:'none'}}>
       <style>{`
-        .birthday-wire{position:absolute;top:-10px;left:-2%;width:104%;display:flex}
-        .birthday-wire div{position:relative;width:25%;height:clamp(44px,8vw,112px);border-bottom:2px solid #dea755;border-radius:0 0 50% 50%}
-        .birthday-wire i{position:absolute;width:10px;height:14px;background:#fffad4;border-radius:50%;box-shadow:0 0 7px 3px #ffc654,0 0 22px 7px #ffa90080}
-        @keyframes birthdayShine{from{opacity:.42}to{opacity:1}}
-        @media(prefers-reduced-motion:no-preference){.birthday-wire i,.birthday-spark{animation:birthdayShine 1.8s ease-in-out infinite alternate}}
-        @media(max-width:700px){.birthday-wire div{width:50%}.birthday-wire div:nth-child(n+3){display:none}}
+        .birthday-burst{position:absolute;width:clamp(115px,19vw,310px);transform:translate(-50%,-50%);overflow:visible}
+        .birthday-burst > g{transform-origin:60px 60px}
+        @keyframes birthdayBurst{
+          0%,100%{opacity:0;transform:scale(.18)}
+          18%{opacity:1;transform:scale(.75)}
+          48%{opacity:.85;transform:scale(1)}
+          78%{opacity:0;transform:translateY(8px) scale(1.14)}
+        }
+        @media(prefers-reduced-motion:no-preference){
+          .birthday-burst > g{animation:birthdayBurst 4.6s ease-out infinite}
+        }
       `}</style>
-      <div className="birthday-wire">
-        {[0,1,2,3].map(n=><div key={n}>
-          {Array.from({length:10},(_,i)=>{
-            const x=(i+.5)/10;
-            return <i key={i} style={{left:x*100+'%',top:(50+50*Math.sqrt(1-(2*x-1)**2))+'%',transform:'translateX(-50%)',animationDelay:-i*.67+'s'}}/>;
-          })}
-        </div>)}
-      </div>
+      {[[15,22,'#ffd267'],[84,30,'#fc7daf'],[12,76,'#6feaff'],[87,81,'#ffca68']].map(([x,y,color],i)=>(
+        <svg key={x} className="birthday-burst" viewBox="0 0 120 120" style={{left:x+'%',top:y+'%'}}>
+          <g style={{animationDelay:(-1.15*i-.9)+'s'}}>
+            {Array.from({length:24},(_,j)=>(
+              <g key={j} transform={`rotate(${j*15} 60 60)`}>
+                <path d={j%2?'M60 27v14':'M60 13v22'} stroke={j%3?color:'#fff6cd'} strokeWidth="1.5" strokeLinecap="round"/>
+                <circle cx="60" cy={j%2?20:6} r="1.7" fill={color}/>
+              </g>
+            ))}
+            <path d="M60 47l3 10 10 3-10 3-3 10-3-10-10-3 10-3Z" fill="#fff5be"/>
+          </g>
+        </svg>
+      ))}
       {Array.from({length:84},(_,i)=>(
         <span key={i} className="birthday-spark" style={{
           position:'absolute',left:(i*37%101)+'%',top:(i*i*7+i*13)%103+'%',
@@ -140,7 +150,7 @@ export default function Login() {
       justifyContent: 'center',
       padding: 'max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))',
     }}>
-      <BirthdayLights />
+      <BirthdayCelebration />
       <div style={{
         position: 'relative', border: '1px solid #ffda82',
         background: 'transparent',
@@ -173,7 +183,6 @@ export default function Login() {
             </div>
             <BirthdayGift color="#16bcb2" angle={10}/>
           </div>
-          <div style={{color:'#ffe4a1',fontSize:12,marginTop:8,letterSpacing:1}}>✦ Warm wishes from CSRL ✦</div>
         </div>
 
         <div style={{ background: '#fff' }}>
