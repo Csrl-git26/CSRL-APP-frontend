@@ -31,16 +31,8 @@ function centreData(roster, results, subjects, centreOf, sponsorOf) {
   }
   const rows = Array.from(groups, ([code, members]) => {
     const list = field => [...new Set(members.map(field).filter(Boolean))].join(', ');
-    const counts = field => {
-      const totals = new Map();
-      for (const p of members) {
-        const label = p[field] || '—';
-        totals.set(label, (totals.get(label) || 0) + 1);
-      }
-      return Array.from(totals, ([label,n])=>label+': '+n).join(', ');
-    };
     return {code, ids:members.map(p=>key(p.ROLL_KEY,p.centerCode)),
-      fields:[code,list(sponsorOf),list(p=>p['PROJECT NAME'] || p.centerName) || code,counts('GENDER'),counts('CATEGORY')]};
+      fields:[code,list(sponsorOf)]};
   });
   const scores = new Map();
   for (const [test, data] of results) {
@@ -81,7 +73,7 @@ function download(rows, tests, subjects, scope, identity, frozen, title) {
     const book = new ExcelJS.Workbook();
     const sheet = book.addWorksheet(title, {views:[{state:'frozen', xSplit:frozen, ySplit:3}]});
     identity.forEach((name,i) => {
-      sheet.getColumn(i+1).width = (frozen===3 ? [14,24,34,26,45] : [16,13,19,32,10,12])[i];
+      sheet.getColumn(i+1).width = (frozen===2 ? [14,24] : [16,13,19,32,10,12])[i];
       sheet.getCell(3,i+1).value = name;
     });
     let col = identity.length + 1;
@@ -109,7 +101,7 @@ function download(rows, tests, subjects, scope, identity, frozen, title) {
     }
     rows.forEach(row => sheet.addRow(row));
     for(let c=identity.length+1;c<col;c+=4) {
-      if (frozen===3) sheet.getColumn(c+2).numFmt = '0.0';
+      if (frozen===2) sheet.getColumn(c+2).numFmt = '0.0';
       sheet.getColumn(c).numFmt = '0.0';
       sheet.getColumn(c+1).numFmt = '0.0"%"';
     }
@@ -171,8 +163,8 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
   const complete = progress === tests.length;
   const studentFields = p => [String(p.ROLL_KEY),p.centerCode,p.SPONSOR || displaySponsor(p.centerCode),p["STUDENT'S NAME"],p.GENDER,p.CATEGORY];
   const [grouped,setGrouped] = useState(false);
-  const frozen = grouped ? 3 : 4;
-  const identity = grouped ? studentHeaders.slice(1) : studentHeaders;
+  const frozen = grouped ? 2 : 4;
+  const identity = grouped ? studentHeaders.slice(1,3) : studentHeaders;
   const title = grouped ? 'Centre Test Data' : 'Students Test Data';
   const summary = useMemo(()=>grouped ? centreData(roster,results,subjects,centreOf,sponsorOf) : null,
     [grouped,roster,results,subjects,displaySponsor]);
@@ -263,8 +255,8 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
     <div ref={gridRef} className="student-test-grid" style={{overflow:'auto',flex:'1 1 0',minHeight:180}} tabIndex={0}>
       <table aria-label={title}>
         <thead>
-          <tr><th className="frozen-head" colSpan={frozen}/><th colSpan={2}/>{tests.map(t=><th key={t} colSpan={subjects.length*4}>{t}{!results.has(t) && (failed.includes(t) ? ' · Failed' : ' · Loading…')}</th>)}</tr>
-          <tr><th className="frozen-head" colSpan={frozen}/><th colSpan={2}/>{tests.flatMap(t=>subjects.map(s=><th key={t+s} colSpan={4}>{labels[s]}</th>))}</tr>
+          <tr><th className="frozen-head" colSpan={frozen}/>{!grouped && <th colSpan={2}/>}{tests.map(t=><th key={t} colSpan={subjects.length*4}>{t}{!results.has(t) && (failed.includes(t) ? ' · Failed' : ' · Loading…')}</th>)}</tr>
+          <tr><th className="frozen-head" colSpan={frozen}/>{!grouped && <th colSpan={2}/>}{tests.flatMap(t=>subjects.map(s=><th key={t+s} colSpan={4}>{labels[s]}</th>))}</tr>
           <tr>{identity.map(n=><th key={n}>{n}</th>)}{tests.flatMap(t=>subjects.flatMap(s=>metrics.map(n=><th key={t+s+n}>{n}</th>)))}</tr>
         </thead>
         <tbody>{rows.map((p,i)=>{
