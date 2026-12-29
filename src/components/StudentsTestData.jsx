@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useRef, useEffect, useMemo, useState } from 'react';
 import { fetchRankings, getStreamConfig } from '../services/dataService';
 
 const identity = ['Roll No.', 'Centre', 'Sponsor', 'Name', 'Gen.', 'Cat.'];
@@ -20,7 +20,7 @@ function values(student, subjects, test) {
 function download(rows, tests, subjects, scope) {
   import('exceljs').then(async ({default: ExcelJS}) => {
     const book = new ExcelJS.Workbook();
-    const sheet = book.addWorksheet('Students Test Data', {views:[{state:'frozen', xSplit:1, ySplit:3}]});
+    const sheet = book.addWorksheet('Students Test Data', {views:[{state:'frozen', xSplit:4, ySplit:3}]});
     identity.forEach((name,i) => {
       sheet.getColumn(i+1).width = [16,13,19,32,10,12][i];
       sheet.getCell(3,i+1).value = name;
@@ -102,6 +102,29 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
       ...tests.flatMap(t=>results.get(t)?.get(id) ?? Array(subjects.length*4).fill(results.has(t) ? null : '…'))];
   }
 
+  const gridRef = useRef(null);
+  const hasRows = tests.length > 0 && students.length > 0;
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const cells = Array.from(grid.querySelectorAll('thead tr:last-child th:nth-child(-n+4)'));
+    const measure = () => {
+      const widths = cells.map(cell => cell.getBoundingClientRect().width);
+      const total = widths.reduce((sum, w) => sum + w, 0);
+      // On small screens leave room to read the test scores.
+      grid.classList.toggle('name-only', total + 100 > grid.clientWidth);
+      let left = 0;
+      widths.forEach((width, i) => {
+        grid.style.setProperty('--col' + i, left + 'px');
+        left += width;
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    [grid, ...cells].forEach(el => observer.observe(el));
+    return () => observer.disconnect();
+  }, [hasRows]);
+
   if (!tests.length) return <p>No uploaded tests for {scope}.</p>;
   if (!students.length) return <p>No students for {scope}.</p>;
   const pages = Math.ceil(students.length/50);
@@ -115,7 +138,14 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
       .student-test-grid tbody tr:nth-child(even) td {background:#f2f7ff}
       .student-test-grid tbody td {background:white}
       .student-test-grid tbody tr:hover td {background:#fff3d7}
-      .student-test-grid tbody td:first-child,.student-test-grid thead tr:last-child th:first-child {position:sticky;left:0;z-index:1;font-weight:700}
+      .student-test-grid tbody td:first-child {font-weight:700}
+      .student-test-grid:not(.name-only) .frozen-head,
+      .student-test-grid :is(tbody tr,thead tr:last-child) > :nth-child(-n+4) {position:sticky;left:0;z-index:1}
+      .student-test-grid :is(tbody tr,thead tr:last-child) > :nth-child(2) {left:var(--col1)}
+      .student-test-grid :is(tbody tr,thead tr:last-child) > :nth-child(3) {left:var(--col2)}
+      .student-test-grid :is(tbody tr,thead tr:last-child) > :nth-child(4) {left:var(--col3);max-width:50vw;white-space:normal;overflow-wrap:anywhere;box-shadow:2px 0 #aec5e2}
+      .student-test-grid.name-only :is(tbody tr,thead tr:last-child) > :nth-child(-n+3) {position:static}
+      .student-test-grid.name-only :is(tbody tr,thead tr:last-child) > :nth-child(4) {left:0}
     `}</style>
     <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:12,marginBottom:12}}>
       <strong>{students.length} students · {tests.length} tests</strong>
@@ -128,11 +158,11 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
       {progress} of {tests.length} tests loaded
       {failed.length > 0 && <> · Could not load {failed.join(', ')} <button className="btn btn-outline btn-sm" onClick={()=>setRetry(retry+1)}>Retry</button></>}
     </p>}
-    <div className="student-test-grid" style={{overflow:'auto',flex:'1 1 0',minHeight:180}} tabIndex={0}>
+    <div ref={gridRef} className="student-test-grid" style={{overflow:'auto',flex:'1 1 0',minHeight:180}} tabIndex={0}>
       <table aria-label="Students Test Data">
         <thead>
-          <tr><th colSpan={6}/>{tests.map(t=><th key={t} colSpan={subjects.length*4}>{t}{!results.has(t) && (failed.includes(t) ? ' · Failed' : ' · Loading…')}</th>)}</tr>
-          <tr><th colSpan={6}/>{tests.flatMap(t=>subjects.map(s=><th key={t+s} colSpan={4}>{labels[s]}</th>))}</tr>
+          <tr><th className="frozen-head" colSpan={4}/><th colSpan={2}/>{tests.map(t=><th key={t} colSpan={subjects.length*4}>{t}{!results.has(t) && (failed.includes(t) ? ' · Failed' : ' · Loading…')}</th>)}</tr>
+          <tr><th className="frozen-head" colSpan={4}/><th colSpan={2}/>{tests.flatMap(t=>subjects.map(s=><th key={t+s} colSpan={4}>{labels[s]}</th>))}</tr>
           <tr>{identity.map(n=><th key={n}>{n}</th>)}{tests.flatMap(t=>subjects.flatMap(s=>metrics.map(n=><th key={t+s+n}>{n}</th>)))}</tr>
         </thead>
         <tbody>{students.slice(page*50,page*50+50).map(makeRow).map((row,i)=><tr key={i}>{row.map((v,j)=>{
