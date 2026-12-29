@@ -64,46 +64,47 @@ function download(rows, tests, subjects, scope) {
 
 export default function StudentsTestData({profiles, tests, stream, branch, displaySponsor}) {
   const subjects = getStreamConfig(stream).subjects;
-  const [results,setResults] = useState(null);
-  const [progress,setProgress] = useState(0);
-  const [failed,setFailed] = useState('');
+  const [results,setResults] = useState(new Map());
+  const [failed,setFailed] = useState([]);
   const [retry,setRetry] = useState(0);
   const [page,setPage] = useState(0);
   const scope = stream === 'JEE' ? stream+'-'+branch : stream;
+  // The parent remounts on scope changes. Keep completed tests on retry.
   useEffect(()=>{
     let stopped = false;
-    async function load() {
-      const maps = [];
-      setProgress(0);
-      setFailed('');
-      setResults(null);
-      for (const testKey of tests) {
+    const pending = tests.filter(test=>!results.has(test));
+    setFailed([]);
+    async function worker() {
+      while (!stopped && pending.length) {
+        const testKey = pending.shift();
         try {
           const response = await fetchRankings(null,{testKey,stream,studentDetails:true});
           if (stopped) return;
-          maps.push(new Map(response.ranked.map(s=>[key(s.roll,s.center),values(s,subjects,testKey)])));
-          setProgress(maps.length);
+          const scores = new Map(response.ranked.map(s=>[key(s.roll,s.center),values(s,subjects,testKey)]));
+          setResults(previous=>new Map(previous).set(testKey,scores));
         } catch {
-          if (!stopped) setFailed(testKey);
-          return;
+          if (!stopped) setFailed(previous=>[...previous,testKey]);
         }
       }
-      if (!stopped) setResults(maps);
     }
-    load();
+    // Limit concurrent ranking requests on the shared server.
+    worker();
+    worker();
     return ()=>{ stopped=true; };
   },[tests,subjects,stream,branch,retry]);
 
-  const rows = useMemo(()=> !results ? [] : profiles.filter(p=>(p.stream || 'JEE')===stream).map(p=>[
-    String(p.ROLL_KEY),p.centerCode,p.SPONSOR || displaySponsor(p.centerCode),p["STUDENT'S NAME"],p.GENDER,p.CATEGORY,
-    ...results.flatMap(map=>map.get(key(p.ROLL_KEY,p.centerCode)) ?? Array(subjects.length*4).fill(null))
-  ]),[results,profiles,stream,subjects,displaySponsor]);
+  const students = useMemo(()=>profiles.filter(p=>(p.stream || 'JEE')===stream),[profiles,stream]);
+  const progress = tests.filter(t=>results.has(t)).length;
+  const complete = progress === tests.length;
+  function makeRow(p) {
+    const id = key(p.ROLL_KEY,p.centerCode);
+    return [String(p.ROLL_KEY),p.centerCode,p.SPONSOR || displaySponsor(p.centerCode),p["STUDENT'S NAME"],p.GENDER,p.CATEGORY,
+      ...tests.flatMap(t=>results.get(t)?.get(id) ?? Array(subjects.length*4).fill(results.has(t) ? null : '…'))];
+  }
 
   if (!tests.length) return <p>No uploaded tests for {scope}.</p>;
-  if (failed) return <p role="alert">Could not load {failed}. <button className="btn btn-primary" onClick={()=>setRetry(retry+1)}>Retry</button></p>;
-  if (!results) return <p role="status">Loading tests: {progress} / {tests.length}</p>;
-  if (!rows.length) return <p>No students for {scope}.</p>;
-  const pages = Math.ceil(rows.length/50);
+  if (!students.length) return <p>No students for {scope}.</p>;
+  const pages = Math.ceil(students.length/50);
   return <section className="card" style={{padding:16,minWidth:0,maxWidth:'100%'}}>
     <style>{`
       .student-test-grid table {width:max-content; border-collapse:separate; border-spacing:0}
@@ -117,20 +118,24 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
       .student-test-grid tbody td:first-child,.student-test-grid thead tr:last-child th:first-child {position:sticky;left:0;z-index:1;font-weight:700}
     `}</style>
     <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:12,marginBottom:12}}>
-      <strong>{rows.length} students · {tests.length} tests</strong>
-      <button className="btn btn-primary btn-sm" onClick={()=>download(rows,tests,subjects,scope)}>Download Excel</button>
+      <strong>{students.length} students · {tests.length} tests</strong>
+      <button className="btn btn-primary btn-sm" disabled={!complete} onClick={()=>download(students.map(makeRow),tests,subjects,scope)}>Download Excel</button>
       <button className="btn btn-outline btn-sm" disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
       {page+1} / {pages}
       <button className="btn btn-outline btn-sm" disabled={page+1>=pages} onClick={()=>setPage(page+1)}>Next</button>
     </div>
+    {!complete && <p role="status" style={{marginBottom:10}}>
+      {progress} of {tests.length} tests loaded
+      {failed.length > 0 && <> · Could not load {failed.join(', ')} <button className="btn btn-outline btn-sm" onClick={()=>setRetry(retry+1)}>Retry</button></>}
+    </p>}
     <div className="student-test-grid" style={{overflow:'auto',maxHeight:'65vh'}} tabIndex={0}>
       <table aria-label="Students Test Data">
         <thead>
-          <tr><th colSpan={6}/>{tests.map(t=><th key={t} colSpan={subjects.length*4}>{t}</th>)}</tr>
+          <tr><th colSpan={6}/>{tests.map(t=><th key={t} colSpan={subjects.length*4}>{t}{!results.has(t) && (failed.includes(t) ? ' · Failed' : ' · Loading…')}</th>)}</tr>
           <tr><th colSpan={6}/>{tests.flatMap(t=>subjects.map(s=><th key={t+s} colSpan={4}>{labels[s]}</th>))}</tr>
           <tr>{identity.map(n=><th key={n}>{n}</th>)}{tests.flatMap(t=>subjects.flatMap(s=>metrics.map(n=><th key={t+s+n}>{n}</th>)))}</tr>
         </thead>
-        <tbody>{rows.slice(page*50,page*50+50).map((row,i)=><tr key={i}>{row.map((v,j)=>{
+        <tbody>{students.slice(page*50,page*50+50).map(makeRow).map((row,i)=><tr key={i}>{row.map((v,j)=>{
           const metric = (j-6)%4;
           return <td key={j}>{j>=6 && typeof v==='number' && metric<2 ? v.toFixed(1)+(metric===1?'%':'') : v ?? '—'}</td>;
         })}</tr>)}</tbody>
