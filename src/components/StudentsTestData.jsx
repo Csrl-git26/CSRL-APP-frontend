@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useEffect, useMemo, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useEffect, useMemo, useState } from 'react';
 import { fetchRankings, getStreamConfig } from '../services/dataService';
 
 const identity = ['Roll No.', 'Centre', 'Sponsor', 'Name', 'Gen.', 'Cat.'];
@@ -62,12 +62,19 @@ function download(rows, tests, subjects, scope) {
   }).catch(()=>window.alert('Could not download the workbook. Please try again.'));
 }
 
+const TestCells = memo(function TestCells({scores, width, loaded}) {
+  if (!scores) return <td colSpan={width}>{loaded ? '—' : '…'}</td>;
+  return scores.map((v,j)=>{
+    const metric = j%4;
+    return <td key={j}>{typeof v==='number' && metric<2 ? v.toFixed(1)+(metric===1?'%':'') : v ?? '—'}</td>;
+  });
+});
+
 export default function StudentsTestData({profiles, tests, stream, branch, displaySponsor}) {
   const subjects = getStreamConfig(stream).subjects;
   const [results,setResults] = useState(new Map());
   const [failed,setFailed] = useState([]);
   const [retry,setRetry] = useState(0);
-  const [page,setPage] = useState(0);
   const scope = stream === 'JEE' ? stream+'-'+branch : stream;
   // The parent remounts on scope changes. Keep completed tests on retry.
   useEffect(()=>{
@@ -96,9 +103,10 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
   const students = useMemo(()=>profiles.filter(p=>(p.stream || 'JEE')===stream),[profiles,stream]);
   const progress = tests.filter(t=>results.has(t)).length;
   const complete = progress === tests.length;
+  const studentFields = p => [String(p.ROLL_KEY),p.centerCode,p.SPONSOR || displaySponsor(p.centerCode),p["STUDENT'S NAME"],p.GENDER,p.CATEGORY];
   function makeRow(p) {
     const id = key(p.ROLL_KEY,p.centerCode);
-    return [String(p.ROLL_KEY),p.centerCode,p.SPONSOR || displaySponsor(p.centerCode),p["STUDENT'S NAME"],p.GENDER,p.CATEGORY,
+    return [...studentFields(p),
       ...tests.flatMap(t=>results.get(t)?.get(id) ?? Array(subjects.length*4).fill(results.has(t) ? null : '…'))];
   }
 
@@ -127,7 +135,6 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
 
   if (!tests.length) return <p>No uploaded tests for {scope}.</p>;
   if (!students.length) return <p>No students for {scope}.</p>;
-  const pages = Math.ceil(students.length/50);
   return <section className="card" style={{padding:'16px 16px 6px',minWidth:0,maxWidth:'100%',height:'100%',boxSizing:'border-box',display:'flex',flexDirection:'column'}}>
     <style>{`
       .student-test-grid table {width:max-content; border-collapse:separate; border-spacing:0}
@@ -150,9 +157,6 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
     <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:12,marginBottom:12}}>
       <strong>{students.length} students · {tests.length} tests</strong>
       <button className="btn btn-primary btn-sm" disabled={!complete} onClick={()=>download(students.map(makeRow),tests,subjects,scope)}>Download Excel</button>
-      <button className="btn btn-outline btn-sm" disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
-      {page+1} / {pages}
-      <button className="btn btn-outline btn-sm" disabled={page+1>=pages} onClick={()=>setPage(page+1)}>Next</button>
     </div>
     {!complete && <p role="status" style={{marginBottom:10}}>
       {progress} of {tests.length} tests loaded
@@ -165,10 +169,13 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
           <tr><th className="frozen-head" colSpan={4}/><th colSpan={2}/>{tests.flatMap(t=>subjects.map(s=><th key={t+s} colSpan={4}>{labels[s]}</th>))}</tr>
           <tr>{identity.map(n=><th key={n}>{n}</th>)}{tests.flatMap(t=>subjects.flatMap(s=>metrics.map(n=><th key={t+s+n}>{n}</th>)))}</tr>
         </thead>
-        <tbody>{students.slice(page*50,page*50+50).map(makeRow).map((row,i)=><tr key={i}>{row.map((v,j)=>{
-          const metric = (j-6)%4;
-          return <td key={j}>{j>=6 && typeof v==='number' && metric<2 ? v.toFixed(1)+(metric===1?'%':'') : v ?? '—'}</td>;
-        })}</tr>)}</tbody>
+        <tbody>{students.map((p,i)=>{
+          const id = key(p.ROLL_KEY,p.centerCode);
+          return <tr key={i}>
+            {studentFields(p).map((value,j)=><td key={j}>{value ?? '—'}</td>)}
+            {tests.map(t=><TestCells key={t} width={subjects.length*4} loaded={results.has(t)} scores={results.get(t)?.get(id)} />)}
+          </tr>;
+        })}</tbody>
       </table>
     </div>
   </section>;
