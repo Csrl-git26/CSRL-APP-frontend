@@ -100,7 +100,13 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
     return ()=>{ stopped=true; };
   },[tests,subjects,stream,branch,retry]);
 
-  const students = useMemo(()=>profiles.filter(p=>(p.stream || 'JEE')===stream),[profiles,stream]);
+  const [centre,setCentre] = useState('');
+  const [sponsor,setSponsor] = useState('');
+  const roster = useMemo(()=>profiles.filter(p=>(p.stream || 'JEE')===stream),[profiles,stream]);
+  const sponsorOf = p => String(p.SPONSOR || displaySponsor(p.centerCode) || '').trim() || '—';
+  const centreOf = p => String(p.centerCode || '').trim() || '—';
+  const options = field => [...new Set(roster.map(field))].sort((a,b)=>a.localeCompare(b));
+  const students = roster.filter(p=>(!centre || centreOf(p)===centre) && (!sponsor || sponsorOf(p)===sponsor));
   const progress = tests.filter(t=>results.has(t)).length;
   const complete = progress === tests.length;
   const studentFields = p => [String(p.ROLL_KEY),p.centerCode,p.SPONSOR || displaySponsor(p.centerCode),p["STUDENT'S NAME"],p.GENDER,p.CATEGORY];
@@ -111,7 +117,10 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
   }
 
   const gridRef = useRef(null);
-  const hasRows = tests.length > 0 && students.length > 0;
+  const hasRows = tests.length > 0 && roster.length > 0;
+  useLayoutEffect(()=>{
+    if (gridRef.current) gridRef.current.scrollTop = 0;
+  }, [centre,sponsor]);
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
@@ -134,7 +143,7 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
   }, [hasRows]);
 
   if (!tests.length) return <p>No uploaded tests for {scope}.</p>;
-  if (!students.length) return <p>No students for {scope}.</p>;
+  if (!roster.length) return <p>No students for {scope}.</p>;
   return <section className="card" style={{padding:'16px 16px 6px',minWidth:0,maxWidth:'100%',height:'100%',boxSizing:'border-box',display:'flex',flexDirection:'column'}}>
     <style>{`
       .student-test-grid table {width:max-content; border-collapse:separate; border-spacing:0}
@@ -155,9 +164,22 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
       .student-test-grid.name-only :is(tbody tr,thead tr:last-child) > :nth-child(4) {left:0}
     `}</style>
     <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:12,marginBottom:12}}>
+      <label>Centre{' '}
+        <select className="input select" style={{width:'auto',maxWidth:160}} value={centre} onChange={e=>setCentre(e.target.value)}>
+          <option value="">All centres</option>
+          {options(centreOf).map(code=><option key={code} value={code}>{code}</option>)}
+        </select>
+      </label>
+      <label>Sponsor{' '}
+        <select className="input select" style={{width:'auto',maxWidth:210}} value={sponsor} onChange={e=>setSponsor(e.target.value)}>
+          <option value="">All sponsors</option>
+          {options(sponsorOf).map(name=><option key={name} value={name}>{name}</option>)}
+        </select>
+      </label>
       <strong>{students.length} students · {tests.length} tests</strong>
-      <button className="btn btn-primary btn-sm" disabled={!complete} onClick={()=>download(students.map(makeRow),tests,subjects,scope)}>Download Excel</button>
+      <button className="btn btn-primary btn-sm" disabled={!complete || !students.length} onClick={()=>download(students.map(makeRow),tests,subjects,scope)}>Download Excel</button>
     </div>
+    {!students.length && <p role="status">No students match this centre and sponsor.</p>}
     {!complete && <p role="status" style={{marginBottom:10}}>
       {progress} of {tests.length} tests loaded
       {failed.length > 0 && <> · Could not load {failed.join(', ')} <button className="btn btn-outline btn-sm" onClick={()=>setRetry(retry+1)}>Retry</button></>}
