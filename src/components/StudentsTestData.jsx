@@ -1,0 +1,140 @@
+import { useEffect, useMemo, useState } from 'react';
+import { fetchRankings, getStreamConfig } from '../services/dataService';
+
+const identity = ['Roll No.', 'Centre', 'Sponsor', 'Name', 'Gen.', 'Cat.'];
+const labels = { Physics:'PHY', Chemistry:'CHEM', Math:'MATH', Botany:'BOT', Zoology:'ZOO' };
+const metrics = ['AT.', 'AC.', 'MARK', 'RANK'];
+const key = (roll, centre) => JSON.stringify([String(roll).trim(), centre || '']);
+
+function values(student, subjects, test) {
+  const m = student.detailMetrics;
+  return subjects.flatMap(subject => {
+    if (student.marks === 'Absent') return [null, null, 'Absent', null];
+    const mark = m[subject] ?? student.rawScores?.[test + '_' + subject]
+      ?? (subject === 'Math' ? student.rawScores?.[test + '_Mathematics'] : null);
+    return [m[subject+'_Attempted'], m[subject+'_Accuracy'], mark, m[subject+'_Rank']]
+      .map(v => v == null || String(v).trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  });
+}
+
+function download(rows, tests, subjects, scope) {
+  import('exceljs').then(async ({default: ExcelJS}) => {
+    const book = new ExcelJS.Workbook();
+    const sheet = book.addWorksheet('Students Test Data', {views:[{state:'frozen', xSplit:1, ySplit:3}]});
+    identity.forEach((name,i) => {
+      sheet.getColumn(i+1).width = [16,13,19,32,10,12][i];
+      sheet.getCell(3,i+1).value = name;
+    });
+    let col = identity.length + 1;
+    for (const test of tests) {
+      sheet.mergeCells(1,col,1,col+subjects.length*4-1);
+      sheet.getCell(1,col).value = test;
+      for (const subject of subjects) {
+        sheet.mergeCells(2,col,2,col+3);
+        sheet.getCell(2,col).value = labels[subject];
+        metrics.forEach((name,i) => {
+          sheet.getColumn(col+i).width = 11;
+          sheet.getCell(3,col+i).value = name;
+        });
+        col += 4;
+      }
+    }
+    for(let r=1;r<=3;r++) {
+      sheet.getRow(r).height = 23;
+      for(let c=1;c<col;c++) {
+        const cell = sheet.getCell(r,c);
+        cell.fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFA4C2F4'}};
+        cell.font = {bold:true,size:r===1?14:11};
+        cell.alignment = {horizontal:'center',vertical:'middle'};
+      }
+    }
+    rows.forEach(row => sheet.addRow(row));
+    for(let c=7;c<col;c+=4) {
+      sheet.getColumn(c).numFmt = '0.0';
+      sheet.getColumn(c+1).numFmt = '0.0"%"';
+    }
+    const url = URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Students-Test-Data-'+scope+'.xlsx';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }).catch(()=>window.alert('Could not download the workbook. Please try again.'));
+}
+
+export default function StudentsTestData({profiles, tests, stream, branch, displaySponsor}) {
+  const subjects = getStreamConfig(stream).subjects;
+  const [results,setResults] = useState(null);
+  const [progress,setProgress] = useState(0);
+  const [failed,setFailed] = useState('');
+  const [retry,setRetry] = useState(0);
+  const [page,setPage] = useState(0);
+  const scope = stream === 'JEE' ? stream+'-'+branch : stream;
+  useEffect(()=>{
+    let stopped = false;
+    async function load() {
+      const maps = [];
+      setProgress(0);
+      setFailed('');
+      setResults(null);
+      for (const testKey of tests) {
+        try {
+          const response = await fetchRankings(null,{testKey,stream,studentDetails:true});
+          if (stopped) return;
+          maps.push(new Map(response.ranked.map(s=>[key(s.roll,s.center),values(s,subjects,testKey)])));
+          setProgress(maps.length);
+        } catch {
+          if (!stopped) setFailed(testKey);
+          return;
+        }
+      }
+      if (!stopped) setResults(maps);
+    }
+    load();
+    return ()=>{ stopped=true; };
+  },[tests,subjects,stream,branch,retry]);
+
+  const rows = useMemo(()=> !results ? [] : profiles.filter(p=>(p.stream || 'JEE')===stream).map(p=>[
+    String(p.ROLL_KEY),p.centerCode,p.SPONSOR || displaySponsor(p.centerCode),p["STUDENT'S NAME"],p.GENDER,p.CATEGORY,
+    ...results.flatMap(map=>map.get(key(p.ROLL_KEY,p.centerCode)) ?? Array(subjects.length*4).fill(null))
+  ]),[results,profiles,stream,subjects,displaySponsor]);
+
+  if (!tests.length) return <p>No uploaded tests for {scope}.</p>;
+  if (failed) return <p role="alert">Could not load {failed}. <button className="btn btn-primary" onClick={()=>setRetry(retry+1)}>Retry</button></p>;
+  if (!results) return <p role="status">Loading tests: {progress} / {tests.length}</p>;
+  if (!rows.length) return <p>No students for {scope}.</p>;
+  const pages = Math.ceil(rows.length/50);
+  return <section className="card" style={{padding:16,minWidth:0,maxWidth:'100%'}}>
+    <style>{`
+      .student-test-grid table {width:max-content; border-collapse:separate; border-spacing:0}
+      .student-test-grid :is(th,td) {padding:8px 11px;white-space:nowrap;text-align:center;border-right:1px solid #ccd9ea;border-bottom:1px solid #ccd9ea;font-size:13px}
+      .student-test-grid thead {position:sticky;top:0;z-index:2}
+      .student-test-grid th {background:#a4c2f4;color:#10284c;position:static}
+      .student-test-grid thead tr:first-child th {font-size:16px}
+      .student-test-grid tbody tr:nth-child(even) td {background:#f2f7ff}
+      .student-test-grid tbody td {background:white}
+      .student-test-grid tbody tr:hover td {background:#fff3d7}
+      .student-test-grid tbody td:first-child,.student-test-grid thead tr:last-child th:first-child {position:sticky;left:0;z-index:1;font-weight:700}
+    `}</style>
+    <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:12,marginBottom:12}}>
+      <strong>{rows.length} students · {tests.length} tests</strong>
+      <button className="btn btn-primary btn-sm" onClick={()=>download(rows,tests,subjects,scope)}>Download Excel</button>
+      <button className="btn btn-outline btn-sm" disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
+      {page+1} / {pages}
+      <button className="btn btn-outline btn-sm" disabled={page+1>=pages} onClick={()=>setPage(page+1)}>Next</button>
+    </div>
+    <div className="student-test-grid" style={{overflow:'auto',maxHeight:'65vh'}} tabIndex={0}>
+      <table aria-label="Students Test Data">
+        <thead>
+          <tr><th colSpan={6}/>{tests.map(t=><th key={t} colSpan={subjects.length*4}>{t}</th>)}</tr>
+          <tr><th colSpan={6}/>{tests.flatMap(t=>subjects.map(s=><th key={t+s} colSpan={4}>{labels[s]}</th>))}</tr>
+          <tr>{identity.map(n=><th key={n}>{n}</th>)}{tests.flatMap(t=>subjects.flatMap(s=>metrics.map(n=><th key={t+s+n}>{n}</th>)))}</tr>
+        </thead>
+        <tbody>{rows.slice(page*50,page*50+50).map((row,i)=><tr key={i}>{row.map((v,j)=>{
+          const metric = (j-6)%4;
+          return <td key={j}>{j>=6 && typeof v==='number' && metric<2 ? v.toFixed(1)+(metric===1?'%':'') : v ?? '—'}</td>;
+        })}</tr>)}</tbody>
+      </table>
+    </div>
+  </section>;
+}
