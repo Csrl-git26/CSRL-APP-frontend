@@ -23,6 +23,7 @@ const ADMIN_NAV = [
   { key: 'leaderboard', Icon: Trophy,         label: 'CSRL Dashboard' },
   { section: 'Data Management' },
   { key: 'traineefaculty', Icon: Users,         label: 'Trainee Faculty'    },
+  { key: 'studenttestdata', Icon: FileText, label: 'Students Test Data' },
   { key: 'logintracking', Icon: Users, label: 'Portal Login Tracking' },
 ];
 
