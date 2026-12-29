@@ -105,7 +105,7 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
   if (!tests.length) return <p>No uploaded tests for {scope}.</p>;
   if (!students.length) return <p>No students for {scope}.</p>;
   const pages = Math.ceil(students.length/50);
-  return <section className="card" style={{padding:16,minWidth:0,maxWidth:'100%'}}>
+  return <section className="card" style={{padding:'16px 16px 6px',minWidth:0,maxWidth:'100%',height:'100%',boxSizing:'border-box',display:'flex',flexDirection:'column'}}>
     <style>{`
       .student-test-grid table {width:max-content; border-collapse:separate; border-spacing:0}
       .student-test-grid :is(th,td) {padding:8px 11px;white-space:nowrap;text-align:center;border-right:1px solid #ccd9ea;border-bottom:1px solid #ccd9ea;font-size:13px}
@@ -128,7 +128,7 @@ export default function StudentsTestData({profiles, tests, stream, branch, displ
       {progress} of {tests.length} tests loaded
       {failed.length > 0 && <> · Could not load {failed.join(', ')} <button className="btn btn-outline btn-sm" onClick={()=>setRetry(retry+1)}>Retry</button></>}
     </p>}
-    <div className="student-test-grid" style={{overflow:'auto',maxHeight:'65vh'}} tabIndex={0}>
+    <div className="student-test-grid" style={{overflow:'auto',flex:'1 1 0',minHeight:180}} tabIndex={0}>
       <table aria-label="Students Test Data">
         <thead>
           <tr><th colSpan={6}/>{tests.map(t=><th key={t} colSpan={subjects.length*4}>{t}{!results.has(t) && (failed.includes(t) ? ' · Failed' : ' · Loading…')}</th>)}</tr>
