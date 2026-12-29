@@ -2312,7 +2312,7 @@ export default function AdminDashboard() {
           {activePage === 'leaderboard' && <h1>CSRL Dashboard</h1>}
           {activePage === 'pastyear' && <h1>Past Year Data</h1>}
           {activePage === 'traineefaculty' && <h1>Trainee Faculty</h1>}
-          {activePage === 'studenttestdata' && <h1>Students Test Data</h1>}
+          {activePage === 'studenttestdata' && <h1>Consolidated Test Data</h1>}
           {activePage === 'logintracking' && <h1>Portal Login Tracking</h1>}
           {activePage === 'import' && <h1>Import Excel</h1>}
           {activePage !== 'traineefaculty' && activePage !== 'logintracking' && (
