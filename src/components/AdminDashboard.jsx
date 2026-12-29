@@ -659,7 +659,15 @@ export default function AdminDashboard() {
     }
   }, [streamTestOptions, selectedTestKey]);
 
-  const studentDataTests = useMemo(() => streamTestOptions.filter(t => t !== 'ALL_FMT' && rankingTestColumns.includes(t)), [streamTestOptions, rankingTestColumns]);
+  const studentDataTests = useMemo(() => {
+    const times = data?.resultUploadTimes || {};
+    // The server supplies columns oldest first; keep that sequence for undated tests and ties.
+    const allowed = new Set(streamTestOptions);
+    return [...new Set(data?.testColumns || [])]
+      .filter(t => t !== 'ALL_FMT' && allowed.has(t) && rankingTestColumns.includes(t))
+      .reverse()
+      .sort((a, b) => (times[b] ?? 0) - (times[a] ?? 0));
+  }, [data, streamTestOptions, rankingTestColumns]);
 
   const activeLeaderboardKeys = useMemo(() => {
     const valid = selectedLeaderboardTestKeys.filter(k => streamTestOptions.includes(k));
