@@ -1,3 +1,4 @@
+import StudentsTestData from './StudentsTestData';
 import { compareUploadedTests } from '../services/dataService';
 import ResultWorkbook from './ResultWorkbook';
 import AdvancedAttemptUpload from './AdvancedAttemptUpload';
@@ -657,6 +658,8 @@ export default function AdminDashboard() {
       setSelectedTestKey(streamTestOptions.find(k => k !== 'ALL_FMT') || '');
     }
   }, [streamTestOptions, selectedTestKey]);
+
+  const studentDataTests = useMemo(() => streamTestOptions.filter(t => t !== 'ALL_FMT' && rankingTestColumns.includes(t)), [streamTestOptions, rankingTestColumns]);
 
   const activeLeaderboardKeys = useMemo(() => {
     const valid = selectedLeaderboardTestKeys.filter(k => streamTestOptions.includes(k));
@@ -2301,6 +2304,7 @@ export default function AdminDashboard() {
           {activePage === 'leaderboard' && <h1>CSRL Dashboard</h1>}
           {activePage === 'pastyear' && <h1>Past Year Data</h1>}
           {activePage === 'traineefaculty' && <h1>Trainee Faculty</h1>}
+          {activePage === 'studenttestdata' && <h1>Students Test Data</h1>}
           {activePage === 'logintracking' && <h1>Portal Login Tracking</h1>}
           {activePage === 'import' && <h1>Import Excel</h1>}
           {activePage !== 'traineefaculty' && activePage !== 'logintracking' && (
@@ -2348,6 +2352,10 @@ export default function AdminDashboard() {
           {activePage === 'ranking'     && RankingsSection()}
           {activePage === 'pastyear'    && <PastYearDataTab isAdmin={true} />}
           {activePage === 'traineefaculty' && <FacultyTestDashboard isAdmin={false} />}
+          {activePage === 'studenttestdata' && !isDataAdmin && (
+            <StudentsTestData profiles={data.profiles} stream={globalStream} branch={branch}
+              tests={studentDataTests} displaySponsor={displaySponsor} />
+          )}
           {activePage === 'logintracking' && <PortalLoginTracking />}
         </div>
       </div>
